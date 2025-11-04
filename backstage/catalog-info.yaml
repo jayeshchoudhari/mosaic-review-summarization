@@ -1,0 +1,14 @@
+# This is the Backstage descriptor of your ml model, so that it
+# will show up on the service catalog: https://backstage01.int.syd1.viatorsystems.com/catalog
+# Details of how to write this yaml can be found here: https://backstage.io/docs/features/software-catalog/descriptor-format#kind-component
+# Please add/remove components (e.g. database or dependencies post creation), update descriptions of your API or database to be appropriate
+
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: vh-vh-rev-sum-experiment
+  description: Experimentation of review summarisation pipeline
+spec:
+  type: ml-model
+  lifecycle: production
+  owner: machine-learning-platform

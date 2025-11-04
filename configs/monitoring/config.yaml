@@ -1,0 +1,108 @@
+base_config:
+    data_sample: 0.50 # Percentage of data to use for monitoring
+
+
+# Define here all necessary parameters to enable report upload
+# Please check the documentation for more information    
+upload_params:
+    aws_s3:
+        aws_region_name: us-east-1
+        bucket_name: vi-dsml-prd-s3-usea1-valohai-ml-data
+        key: observability/model_monitoring
+        dry_run: True # Set to False to actually upload the data
+
+
+# Add here any additional metric presets or metrics to include in the monitoring report 
+# They will be added as custorm_reports in the monitoring report 
+report_list:
+    dataset:
+        training_data:
+            metrics.DatasetMissingValuesMetric:
+            metrics.DatasetSummaryMetric:
+                almost_duplicated_threshold: 0.95
+        prediction_data:
+            metrics.ClassificationQualityMetric:
+                probas_threshold: 0.5
+
+# Define here the rules to check the monitoring report
+check_report_rules:
+    run_monitor_check: True # Set to True to run the checks
+    final_validation: any # all or any - all checks must pass or any check must pass
+    dataset:
+        training_data:
+            report: 
+                DatasetSummaryMetric:
+                    validations:
+                        range:
+                            almost_duplicated_threshold: [0.91, 0.99]
+                            number_of_duplicated_columns:
+                                current: [0, 0]
+                            number_of_duplicated_rows:
+                                current: [0, 80000]
+                            number_of_columns:
+                                current: [12, 12]
+                            number_of_rows:
+                                current: [0, 300000]
+                            nans_by_columns:
+                                current:
+                                    Channel: [0, 20]
+                                    FirstTransactionDate: [0, 50]
+                                    GrossBookingUSD: [0, 100]
+                                    RetailPriceFromUSD: [0, 3000]
+                            number_uniques_by_columns:
+                                current:
+                                    Channel: [0, 20]
+                                    FirstTransactionDate: [0, 500]
+                                    GrossBookingUSD: [0, 100000]
+                                    IsCancelled: [1, 2]
+
+                DatasetMissingValuesMetric:
+                    validations:
+                            range:
+                                number_of_columns_with_missing_values: 
+                                    current: [0, 5]
+                                number_of_rows_with_missing_values:
+                                    current: [0, 3000]
+        prediction_data:
+            report:
+                ClassificationQualityMetric:
+                    validations:
+                        range:
+                            accuracy:
+                                current: [0.10, 0.99]
+                            precision:
+                                current: [0.10, 0.99]
+                            recall:
+                                current: [0.10, 0.99]
+                            f1:
+                                current: [0.10, 0.99]
+                
+### 
+# Column Mapping definition
+# Define here the mapping between the columns in the dataset and the columns in the monitoring report
+# Full list of available column mapping can be found in Evidently.AI Official Documentation
+# https://github.com/evidentlyai/evidently/blob/main/src/evidently/pipeline/column_mapping.py#L26
+###
+column_mapping:
+    dataset:
+        training_data:
+            item_id: ItineraryItemId # Optional[str]
+            numerical_features: # Optional[List[str]]
+            - GrossBookingUSD
+            - days_to_travel
+            - RetailPriceFromUSD
+            - IsCancelled
+            categorical_features: # Optional[List[str]]
+            - ProductCode
+            - IsRNPL
+            - VIGroupName
+            - Channel
+            datetime_features: # Optional[List[str]]
+            - FirstTransactionDate
+            - LastTravelDate
+            id: VIDestinationId # Optional[str]
+        prediction_data:
+            task: classification
+            target: target
+            prediction: prediction
+            pos_label: 1

@@ -1,0 +1,52 @@
+models:
+  vi-vh-demo-experiment:
+    model_name: vi-vh-demo-experiment-model
+    
+    mlflow_server:
+      default:
+        name: tamg
+        env: sbx
+        experiment_id: 495
+
+    wrappers:
+      default_wrapper: 
+        type: mlflow.mlserver.pyfunc
+        custom_PyfuncModelWrapper:
+          dummy_model_wrapper:
+            import: utils.model_lifecycle.pyfunc_models
+            module: dummyModel
+        
+        params:
+
+        tags:
+          model_id: 495
+          mlflow_experiment_name: vi-vh-demo-experiment
+          model_name: vi-vh-demo-experiment-model
+          owner: joasilva
+          kind: seldon_deployment
+          model.deploy.notification: vi-mlops-alerts
+          model.deploy.project: vrds-eng-admin
+          model.deploy.namespace: dspe-seldon
+          model.deploy.version: 1
+          model.deploy.rps: 10
+          model.deploy.limit.cpu: 5440m
+          model.deploy.limit.memory: 10932Mi
+          model.deploy.request.cpu: 2720m
+          model.deploy.request.memory: 5466Mi
+          wrapper_type: mlflow.mlserver.pyfunc
+          
+          ## Arize monitoring tags
+          ##
+          # arize.onboard_model: true
+          # arize.model_type: score_categorical
+          # arize.space_name: dspe-seldon
+          # cloud_model_logging_enabled: true
+          # cloud_model_inference_graph_enabled: # OPTIONAL
+          # arize.data_refresh_interval: # OPTIONAL
+          # arize.dev_sampling_ratio: # OPTIONAL
+          # arize.prod_sampling_ratio: # OPTIONAL
+          # arize.query_window_size: # OPTIONAL
+          # arize.tags_list: # OPTIONAL
+          # arize.pause_job: # OPTIONAL
+          # arize.recreate_view: # OPTIONAL
+

@@ -1,0 +1,45 @@
+common_params:
+    random_state: 42
+    git_remote: "git@gitlab.com:viator/machine-learning/modeling/projects"
+
+pull_data:
+    look_back_start: 8
+    look_back_end: 2
+
+train_model:
+    xgb_params:
+    eta: 0.3
+    max_depth: 6
+    min_child_weight: 3
+    objective: "binary:logistic"
+    eval_metric: "auc"
+    subsample: 1
+    colsample_bytree: 1
+    lambda: 2
+    alpha: 0.5
+    nthread: 12
+    seed: 42
+    verbosity: 1
+    max_cat_to_onehot: 500
+    num_boost_round: 10
+    early_stopping_rounds: 50
+    columns_to_keep:
+    - days_to_travel
+    - IsCancelled
+    target_column: IsCancelled
+
+log_model:
+    sample_size: 10
+    requirements: requirements/log_model_step.txt
+    code_paths: 
+        - src/utils
+    extra_pip_requirements: None
+    infer_code_paths: False
+    model_manager:
+        model_name: vi-vh-demo-experiment
+        mlflow_server_kind: default
+    wrapper:
+        wrapper_name: default_wrapper
+        custom_wrapper_class: dummy_model_wrapper
+    
+        

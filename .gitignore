@@ -1,0 +1,30 @@
+__pycache__/
+*.py[cod]
+*$py.class
+
+.DS_Store
+
+.ipynb_checkpoints
+
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Machine learning model files and directories
+models/
+*.pkl
+*.h5
+*.model
+*.pt
+
+# Large data files
+*.csv
+*.dta
+*.p
+*.mat
+*.pickle
+*.parquet
