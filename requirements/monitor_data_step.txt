@@ -1,1 +1,0 @@
-https://nexus.prod.viatorsystems.com/repository/codeartifact-viator-python-release/packages/vi-ml-monitoring-helpers/0.1.4/vi_ml_monitoring_helpers-0.1.4-py3-none-any.whl

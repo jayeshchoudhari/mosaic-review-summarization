@@ -1,8 +1,0 @@
-lightgbm==4.5.0
-numpy==1.26.4
-scikit-learn==1.5.2
-matplotlib==3.10.0
-xgboost==1.7.6
-https://nexus.prod.viatorsystems.com/repository/codeartifact-viator-python-release/packages/valohai-helpers/0.1.7.1/valohai_helpers-0.1.7.1-py3-none-any.whl
-https://nexus.prod.viatorsystems.com/repository/codeartifact-viator-python-release/packages/vi-ml-auth-helpers/0.1.2/vi_ml_auth_helpers-0.1.2-py3-none-any.whl
-https://nexus.prod.viatorsystems.com/repository/codeartifact-viator-python-release/packages/vi-ml-model-lifecycle-helpers/0.1.6/vi_ml_model_lifecycle_helpers-0.1.6-py3-none-any.whl
