@@ -1,45 +1,11 @@
-common_params:
-    random_state: 42
-    git_remote: "git@gitlab.com:viator/machine-learning/modeling/projects"
+# model details
+model_name: "gpt-4o-mini-2024-07-18"
+cost_per_1m_input_tokens: 0.15
+cost_per_1m_output_tokens: 0.6
 
-pull_data:
-    look_back_start: 8
-    look_back_end: 2
+max_cost: 500 # one time run considering VI en published reviews since 1st Jan 2024
+max_daily_cost: 10 # daily cost shouldn't exceed this
 
-train_model:
-    xgb_params:
-    eta: 0.3
-    max_depth: 6
-    min_child_weight: 3
-    objective: "binary:logistic"
-    eval_metric: "auc"
-    subsample: 1
-    colsample_bytree: 1
-    lambda: 2
-    alpha: 0.5
-    nthread: 12
-    seed: 42
-    verbosity: 1
-    max_cat_to_onehot: 500
-    num_boost_round: 10
-    early_stopping_rounds: 50
-    columns_to_keep:
-    - days_to_travel
-    - IsCancelled
-    target_column: IsCancelled
-
-log_model:
-    sample_size: 10
-    requirements: requirements/log_model_step.txt
-    code_paths: 
-        - src/utils
-    extra_pip_requirements: None
-    infer_code_paths: False
-    model_manager:
-        model_name: vi-vh-demo-experiment
-        mlflow_server_kind: default
-    wrapper:
-        wrapper_name: default_wrapper
-        custom_wrapper_class: dummy_model_wrapper
-    
-        
+# evaluation models
+theme_coverage_eval_model: 'gpt-4o-mini'
+geval_model: 'gpt-4o-mini'

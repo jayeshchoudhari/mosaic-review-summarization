@@ -1,0 +1,5 @@
+Carefully analyse the 2 summaries below given the input and determine which summary covers more key points from the given input text.
+Input text: {input}
+Summary1: {summary_v1}
+Summary2: {summary_v2}
+Output: 

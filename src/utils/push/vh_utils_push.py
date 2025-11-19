@@ -1,7 +1,7 @@
 import os
 import json
 
-from auth_helpers.secrets.secret_manager import set_secret
+# from auth_helpers.secrets.secret_manager import set_secret
 from utils.push.vh_utils import is_prod
 
 
@@ -49,6 +49,7 @@ def bq_push(
 
     def _get_credentials(bucket_id, credentials_env_var):
         # Set GCP credentials with vi-ml-auth-helpers
+        from auth_helpers.secrets.secret_manager import set_secret  # type: ignore
         gcp_credentials, gcp_project_id = set_secret(env_var=credentials_env_var, secret_alias=gcp_secret_alias)
         
         # Retrieve the credentials from the environment variable
@@ -56,7 +57,7 @@ def bq_push(
 
         if credentials_json is None:
             raise ValueError(
-                f"The {cred_env_var} environment variable is not set. Please check if the credentials for the project are missing or if the variable name is different."
+                f"The {credentials_env_var} environment variable is not set. Please check if the credentials for the project are missing or if the variable name is different."
             )
         return GoogleCloudCredentials(
             credentials_dict=credentials_json, bucket_id=bucket_id

@@ -1,0 +1,5 @@
+Carefully analyse the 2 summaries and determine which of two summaries is more faithful to the given input text. Ignore any missing details and do not penalize a summary for leaving out information present in the input. Only consider whether the claims made in the summaries are accurate.given input text.
+Input text: {input}
+Summary1: {summary_v1}
+Summary2: {summary_v2}
+Output: 

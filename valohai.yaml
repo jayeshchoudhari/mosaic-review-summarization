@@ -1,27 +1,17 @@
-- step: ## pull-data
-    name: pull-data
-    image: docker-public.prod.viatorsystems.com/vi-ml-pull-data/production:python-3.11
-    command: 
-      - python src/pull_data.py {parameters}
-    parameters:
-      - name: emergency_prod_override
-        optional: true
-        type: string
-      - name: vh_env_kind
-        optional: false
-        type: string
-        default: prd
-
-- step: ## monitor-input-data
-    name: monitor-input-data
-    image: docker-public.prod.viatorsystems.com/vi-ml-process-data/production:python-3.11
+########################################################
+## Steps for hyperparameter tuning for Hdbscan
+########################################################
+- step:
+    name: hdbscan-hyperparameter-tuning
+    image: pytorch/pytorch:2.1.2-cuda12.1-cudnn8-runtime
+    environment: r6i-8xlarge
     command:
-      - pip install -r requirements/monitor_data_step.txt
-      - python src/monitor_data.py {parameters}
+      - pip install -r requirements/opinion_clustering_req.txt
+      - python src/clustering_hdbscan_hyperparameters.py {parameters}
     inputs:
-      - name: training_data
+      - name: processed_data
+        default: datum://processed_data_current
         optional: false
-        default: datum://training_data_current
     parameters:
       - name: emergency_prod_override
         optional: true
@@ -30,428 +20,236 @@
         optional: false
         type: string
         default: prd
-      - name: target_dataset
-        optional: true
-        type: string
-        default: training_data
-      - name: apply_default_report
-        optional: false
-        type: flag
-        default: false
-      - name: has_report_upload
-        optional: false
-        type: flag
-        default: true
-      - name: upload_resource
-        optional: true
-        type: string
-        default: aws_s3
-      - name: failed_check_must_stop_pipeline
-        optional: false
-        type: flag
-        default: true
 
-- step: ## train-model
-    name: train-model
+########################################################
+## Steps for opinion redundancy testing starts here
+########################################################
+
+- step:
+    name: dataset-prep-opinion-redundancy-testing
+    environment: r6i-8xlarge
     image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
     command:
-      - python src/train_model.py {parameters}
+      - pip install -r requirements/dataset_prep_opinion_redundancy_req.txt
+      - python src/dataset_prep_opinion_redundancy_testing.py {parameters}
     inputs:
-      - name: training_data
-        default: datum://training_data_current
+      - name: opinion_clustering
+        default: datum://opinion_clustering_redundancy_check
         optional: false
-    parameters:
-      - name: emergency_prod_override
-        optional: true
-        type: string
-      - name: vh_env_kind
+      - name: cluster_details
+        default: datum://cluster_details_redundancy_check
         optional: false
-        type: string
-        default: prd
+      - name: cluster_quality
+        default: datum://cluster_quality_redundancy_check
+        optional: false
 
-- step: ## monitor-prediction-data
-    name: monitor-prediction-data
-    image: docker-public.prod.viatorsystems.com/vi-ml-process-data/production:python-3.11
-    command:
-      - pip install -r requirements/monitor_data_step.txt
-      - python src/monitor_data.py {parameters}
-    inputs:
-      - name: prediction_data
-        optional: false
-        default: datum://prediction_data_current
-    parameters:
-      - name: emergency_prod_override
-        optional: true
-        type: string
-      - name: vh_env_kind
-        optional: false
-        type: string
-        default: prd
-      - name: target_dataset
-        optional: true
-        type: string
-        default: prediction_data
-      - name: apply_default_report
-        optional: false
-        type: flag
-        default: false
-      - name: has_report_upload
-        optional: false
-        type: flag
-        default: true
-      - name: upload_resource
-        optional: true
-        type: string
-        default: aws_s3
-      - name: failed_check_must_stop_pipeline
-        optional: false
-        type: flag
-        default: true
-
-
-
-- step: ## push-data
-    name: push-data
-    image: docker-public.prod.viatorsystems.com/vi-ml-bq-push-data/production:python-3.11
-    command:
-      - python src/push_data.py {parameters}
-    inputs:
-      - name: data_to_push
-        default: datum://prediction_data_current
-        optional: false
-    parameters:
-      - name: emergency_prod_override
-        optional: true
-        type: string
-      - name: vh_env_kind
-        optional: false
-        type: string
-        default: prd
-      - name: output_dataset
-        default: examples
-        optional: false
-        type: string
-      - name: output_table
-        default: project_template_output_table_prediction_data
-        optional: false
-        type: string
-
-
-- step: ## do-inference
-    name: do-inference
+- step:
+    name: generate_theme_summary-redundancy-testing
+    environment: r6i-8xlarge
     image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
     command:
-      - python src/do_inference.py {parameters}
+      - pip install -r requirements/generate_theme_summary_redundancy_testing_req.txt
+      - python src/generate_theme_summary_redundancy_testing.py {parameters}
     inputs:
-      - name: training_data
-        default: datum://training_data_current
-        optional: false
-      - name: current_model
-        default: datum://current_model
-        optional: false
-    parameters:
-      - name: emergency_prod_override
-        optional: true
-        type: string
-      - name: vh_env_kind
-        optional: false
-        type: string
-        default: prd
-
-- step: ## log-model
-    name: log-model
-    image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
-    command:
-      - pip install -r requirements/log_model_step.txt
-      - python src/log_model.py {parameters}
-    parameters:
-      - name: vh_env_kind
-        optional: false
-        type: string
-        default: prd
-      - name: project_name
-        optional: false
-        type: string
-        default: vh-vh-rev-sum-experiment
-
-    inputs:
-      - name: training_data
-        default: datum://training_data_current
-        optional: false
-      - name: current_model
-        default: datum://current_model
+      - name: dataset_for_redundancy_testing
+        default: datum://dataset_for_redundancy_testing_current
         optional: false
 
-- step: ## image-building
-    environment: t3-small
-    name: image-building
-    image: docker-public.prod.viatorsystems.com/vi-ml-process-data/production:python-3.11
-    command:
-      - pip install -r requirements/log_model_step.txt
-      - pip install "model-life-cycle-client>0.8,<=0.11" -i https://tamg-ml-pypi-virtual.maven.dev.tripadvisor.com/artifactory/api/pypi/tamg-ml-pypi-virtual/simple
-      - pip install oidc_python_client -i https://tamg-ml-pypi-virtual.maven.dev.tripadvisor.com/artifactory/api/pypi/tamg-ml-pypi-virtual/simple
-      - python src/image_build.py {parameters}
-    parameters:
-      - name: vh_env_kind
-        optional: false
-        type: string
-        default: prd
-      - name: emergency_prod_override
-        optional: true
-        type: string   
-      - name: run_id
-        optional: false
-        type: string
-      - name: mlcs_env
-        optional: false
-        type: string
-        default: sbx
 
-
-- step: ## inference-graph-deployment
-    environment: t3-small
-    name: inference-graph-deployment
+########################################################
+## Steps for initial theme extraction starts here
+########################################################
+- step:
+    name: intial-theme-extraction
     image: python:3.10
+    environment: r6i-xlarge
     command:
-      - pip install -r requirements/log_model_step.txt
-      - pip install "model-life-cycle-client>0.8,<=0.11" -i https://tamg-ml-pypi-virtual.maven.dev.tripadvisor.com/artifactory/api/pypi/tamg-ml-pypi-virtual/simple
-      - pip install oidc_python_client -i https://tamg-ml-pypi-virtual.maven.dev.tripadvisor.com/artifactory/api/pypi/tamg-ml-pypi-virtual/simple
-      - python src/inference_graph_deployment.py {parameters}
-    parameters:
-      - name: vh_env_kind
+      - pip install -r requirements/extract_initial_themes_req.txt
+      - python src/extract_initial_themes.py {parameters}
+    inputs:
+      - name: space_all_reviews
+        default: datum://space_all_reviews
         optional: false
-        type: string
-        default: prd
-      - name: emergency_prod_override
+
+########################################################
+## Steps for final theme extraction starts here
+########################################################
+- step:
+    name: prompting-llm-for-extracting-final-themes
+    image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
+    environment: r6i-xlarge
+    command:
+      - pip install -r requirements/extract_final_themes_req.txt
+      - python src/extract_final_themes.py {parameters}
+    inputs:
+      - name: space_all_reviews
+        default: datum://space_all_reviews
+        optional: false
+
+- step:
+    name: llm-output-validation
+    image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
+    environment: r6i-xlarge
+    command:
+      - pip install -r requirements/extract_final_themes_req.txt
+      - python src/llm_output_validation.py {parameters}
+    inputs:
+      - name: step1_output
+        default: datum://step1_review_outputs_current
+        optional: false
+
+- step:
+    name: process-llm-output-post-validation
+    image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
+    environment: r6i-xlarge
+    command:
+      - pip install -r requirements/extract_final_themes_req.txt
+      - python src/process_llm_output_post_validation.py {parameters}
+    inputs:
+      - name: step2_output
+        default: datum://llm_prompt_output_step2_current
+        optional: false
+
+########################################################
+## Steps for Review summarisation starts here
+########################################################
+- step:
+    name: opinion-clustering
+    image: pytorch/pytorch:2.1.2-cuda12.1-cudnn8-runtime
+    environment: r6i-xlarge
+    command:
+      - pip install -r requirements/opinion_clustering_req.txt
+      - python src/opinion_clustering.py {parameters}
+    inputs:
+      - name: theme_extraction_output
+        default: datum://theme_extraction_output_current
+        optional: false
+
+- step:
+    name: theme-level-summary
+    image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
+    environment: r6i-xlarge
+    command:
+      - pip install -r requirements/create_summary_req.txt
+      - python src/theme_level_summary.py {parameters}
+    inputs:
+      - name: opinion_clustering_no_cluster
+        default: datum://opinion_clustering_no_cluster_current
         optional: true
-        type: string      
-      - name: run_id
-        optional: false
-        type: string
-      - name: mlcs_env
-        optional: false
-        default: sbx
-        type: string
-      - name: deploy_project
-        optional: false
-        type: string   
-        default: vrds-eng-admin
-      - name: deploy_namespace
-        optional: false
-        type: string
-        default: dspe-seldon
-      - name: deployment_name
-        optional: false
-        type: string
-        default: vh-vh-rev-sum-experiment
+      - name: opinion_clustering_with_cluster
+        default: datum://opinion_clustering_with_cluster_current
+        optional: true
 
+- step:
+    name: product-level-summary
+    image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
+    environment: r6i-xlarge
+    command:
+      - pip install -r requirements/create_summary_req.txt
+      - python src/product_level_summary.py {parameters}
+    inputs:
+      # - name: theme_extraction_output
+      #   default: datum://theme_extraction_output_current
+      #   optional: false
+      - name: theme_summary
+        default: datum://product_theme_summary_parquet_current
+        optional: false
 
+- step:
+    name: product-summary-evaluation
+    image: pytorch/pytorch:1.13.1-cuda11.6-cudnn8-runtime
+    environment: r6i-8xlarge
+    command:
+      - apt-get update && apt-get install -y git
+      # Create a virtual environment (highly recommended)
+      - python -m venv venv
+      - source venv/bin/activate
+      - pip install -r requirements/product_summary_evaluation_req.txt
+      - pip install --force-reinstall "httpx==0.27.2" # to resolve an error with openai
+      - python3 -m spacy download en_core_web_sm
+      - python src/product_summary_evaluation.py {parameters}
+    inputs:
+      - name: product_summary
+        default: datum://product_summary_parquet_current
+        optional: false
+      - name: model
+        default: model://alignscore-large-v2/1
+        optional: false
+      - name: space_golden_summary
+        default: datum://space_golden_summary
+        optional: false
+      - name: space_all_reviews
+        default: datum://space_all_reviews
+        optional: false
 
-
-# This is a dummy pipeline that uses the steps defined above
-# It is to demonstrate the pipeline skeleton
+########################################################
+## Pipelines
+########################################################
+- pipeline:
+    name: extract-absa-output-all-reviews
+    nodes:
+      - name: prompting-llm-for-extracting-final-themes
+        type: execution
+        step: prompting-llm-for-extracting-final-themes
+      
+      - name: llm-output-validation
+        type: execution
+        step: llm-output-validation
+        override:
+          inputs:
+            - name: step1_output
+      
+      - name: process-llm-output-post-validation
+        type: execution
+        step: process-llm-output-post-validation
+        override:
+          inputs:
+            - name: step2_output
+    
+    edges:
+      ### Define the data dependencies between steps
+      
+      # extract-final-themes > validate-llm-output
+      - [prompting-llm-for-extracting-final-themes.output.step1_review_outputs.parquet, llm-output-validation.input.step1_output]
+      
+      # validate-llm-output > process-validated-output
+      - [llm-output-validation.output.llm_prompt_output_step2.parquet, process-llm-output-post-validation.input.step2_output]
 
 #----------------------------------------------------
-#------- [PIPELINE] Training pipeline ---------------
+#------- [PIPELINE] Review Summary Pipeline ---------
 #----------------------------------------------------
 - pipeline:
-    name: training-pipeline
+    name: review-summary-pipeline
     nodes:
-      - name: pull-data
+      - name: theme-level-summary
         type: execution
-        step: pull-data
+        step: theme-level-summary
+        # Reads from datums (opinion_clustering_no_cluster or opinion_clustering_with_cluster based on config)
       
-      - name: monitor-input-data
+      - name: product-level-summary
         type: execution
-        step: monitor-input-data
+        step: product-level-summary
         override:
           inputs:
-            - name: training_data
+            # - name: theme_extraction_output
+            - name: theme_summary
       
-      - name: train-model
+      - name: product-summary-evaluation
         type: execution
-        step: train-model
-        # Override the input to use the output of the pull-data step
-        # Necessary because Valohai uses the step default input as the default input
+        step: product-summary-evaluation
         override:
           inputs:
-            - name: training_data
-      
-      - name: do-inference
-        type: execution
-        step: do-inference
-        # Override the input to use the output of the pull-data step
-        # Necessary because Valohai uses the step default input as the default input
-        override:
-          inputs:
-            - name: training_data
-            - name: current_model
-      
-      - name: monitor-prediction-data
-        type: execution
-        step: monitor-prediction-data
-        override:
-          inputs:
-            - name: prediction_data
-      
-      - name: push-data
-        type: execution
-        step: push-data
-        override:
-          inputs:
-            - name: data_to_push
+            - name: product_summary
+            - name: model
+              default: model://alignscore-large-v2/1
+            # - name: space_golden_summary
+            # - name: space_all_reviews
+    
     edges:
-      ### Define the data dependencies between steps based on the inputs and outputs
+      ### Define the data dependencies between steps
       
-      # pull-data > monitor-input-data
-      - [pull-data.output.training_data.parquet, monitor-input-data.input.training_data]
-
-      # pull-data > train-model
-      - [pull-data.output.training_data.parquet, train-model.input.training_data]
+      # theme-level-summary > product-level-summary
+      - [theme-level-summary.output.product_theme_summary.parquet, product-level-summary.input.theme_summary]
       
-      # pull-data > do-inference
-      - [pull-data.output.training_data.parquet, do-inference.input.training_data]
-      
-      # monitor-input-data > train-model
-      # Create a dependency without a data dependency:  use emergency_prod_override parameter dependency
-      - [monitor-input-data.parameters.emergency_prod_override,train-model.parameters.emergency_prod_override]
-      
-      # train-model > do-inference
-      - [train-model.output.model.pkl, do-inference.input.current_model]
-      
-      # do-inference > push-data
-      - [do-inference.output.prediction_data.parquet, push-data.input.data_to_push]
-
-      # do-inference > monitor-prediction-data
-      - [do-inference.output.prediction_data.parquet, monitor-prediction-data.input.prediction_data]
-
-
-    # Define the parameters that are used in the pipeline
-    # pipeline parameters override step parameters automatically
-    parameters:
-      # Parameters shared by all steps
-      - name: vh_env_kind
-        targets:
-          - pull-data.parameters.vh_env_kind
-          - monitor-input-data.parameters.vh_env_kind
-          - train-model.parameters.vh_env_kind
-          - monitor-prediction-data.parameters.vh_env_kind
-          - push-data.parameters.vh_env_kind
-          - do-inference.parameters.vh_env_kind
-        default: prd
-      - name: emergency_prod_override
-        targets:
-          - pull-data.parameters.emergency_prod_override
-          - monitor-input-data.parameters.emergency_prod_override
-          - train-model.parameters.emergency_prod_override
-          - monitor-prediction-data.parameters.emergency_prod_override
-          - push-data.parameters.emergency_prod_override
-          - do-inference.parameters.emergency_prod_override
-      
-      # Parameters exclusive to the push-data step
-      - name: output_dataset
-        default: examples
-        targets:
-          - push-data.parameters.output_dataset
-      - name: output_table
-        default: project_template_output_table_prediction_data
-        targets:
-          - push-data.parameters.output_table
-      
-      # Parameters exclusive to monitoring steps (monitor-input-data and monitor-prediction-data)
-      - name: has_report_upload
-        targets:
-          - monitor-input-data.parameters.has_report_upload
-          - monitor-prediction-data.parameters.has_report_upload
-        default: true
-      - name: upload_resource
-        targets:
-          - monitor-input-data.parameters.upload_resource
-          - monitor-prediction-data.parameters.upload_resource
-        default: aws_s3
-      - name: failed_check_must_stop_pipeline
-        targets:
-          - monitor-input-data.parameters.failed_check_must_stop_pipeline
-          - monitor-prediction-data.parameters.failed_check_must_stop_pipeline
-        default: true
-      - name: apply_default_report
-        targets:
-          - monitor-input-data.parameters.apply_default_report
-          - monitor-prediction-data.parameters.apply_default_report
-        default: false
-      
-      # Parameters exclusive to the monitor-input-data step
-      - name: target_dataset
-        targets:
-          - monitor-input-data.parameters.target_dataset
-        default: training_data
-      
-      # Parameters exclusive to the monitor-prediction-data step
-      - name: target_dataset
-        targets:
-          - monitor-prediction-data.parameters.target_dataset
-        default: prediction_data
-
-
-#----------------------------------------------------
-#--------- [PIPELINE] One Click Deployment ----------
-#----------------------------------------------------
-- pipeline:
-    name: one-click-deployment-pipeline
-    nodes:
-      - name: log-model
-        type: execution
-        step: log-model
-
-      - name: image-building
-        type: execution
-        step: image-building
-      
-      - name: inference-graph-deployment
-        type: execution
-        step: inference-graph-deployment
-
-    parameters:
-      - name: emergency_prod_override
-        targets:
-          - log-model.parameters.emergency_prod_override
-          - image-building.parameters.emergency_prod_override
-          - inference-graph-deployment.parameters.emergency_prod_override
-
-      - name: project_name
-        targets:
-          - log-model.parameters.project_name
-        default: vh-vh-rev-sum-experiment
-
-      - name: vh_env_kind
-        targets:
-          - log-model.parameters.vh_env_kind
-          - image-building.parameters.vh_env_kind
-          - inference-graph-deployment.parameters.vh_env_kind
-        default: prd
-
-      - name: deploy_project
-        targets:
-          - inference-graph-deployment.parameters.deploy_project
-        default: vrds-eng-admin
-     
-      - name: deploy_namespace
-        targets:
-          - inference-graph-deployment.parameters.deploy_namespace
-        default: dspe-seldon
-     
-      - name: deployment_name
-        targets:
-          - inference-graph-deployment.parameters.deployment_name
-        default: vh-vh-rev-sum-experiment
-
-    edges:
-      # log-model -> image-building
-      - [log-model.metadata.run_id, image-building.parameter.run_id]
-      - [log-model.metadata.mlcs_env, image-building.parameter.mlcs_env]
-
-
-      # image-building -> inference-graph-deployment
-      - [image-building.metadata.run_id, inference-graph-deployment.parameter.run_id]
-      - [image-building.metadata.mlcs_env, inference-graph-deployment.parameter.mlcs_env]
-
+      # product-level-summary > product-summary-evaluation
+      - [product-level-summary.output.product_summary.parquet, product-summary-evaluation.input.product_summary]

@@ -1,0 +1,6 @@
+Evaluate whether each theme in the provided Required Themes list is explicitly mentioned or strongly implied in the given product summary using the corresponding theme summaries for context.
+product summary: {summary_text}
+theme summary: 
+{theme_summary_dict}
+Required Themes: {themes_list}
+output:

@@ -1,0 +1,121 @@
+Analyze the hotel-related review text and extract key aspect terms with a strong focus on accuracy, context-awareness, and relevance to the hotel stay.
+
+- **Read the Review Text as a Whole**
+  - Understand the full meaning of the review before extracting aspects.
+  - Consider nearby context to avoid misattributing sentiments.
+  - Avoid extracting aspects or opinions from sentence fragments; always evaluate the full sentence for meaning.
+
+- **Identify Aspect Terms**
+  - Extract only aspects directly related to the guest’s hotel experience, such as clean room, noisy AC, friendly staff etc.
+  - Do not classify statements as "advice" if they only reflect the reviewer’s personal intent or future plans. Advice must provide explicit guidance or suggestions to other travelers, such as booking suggestions, ideal timing, or preparation tips.
+  - Avoid aspects related to other tours, general travel conditions, or external comparisons.
+  - If the same aspect repeats (e.g., “clean room” / “very clean bathroom”), group under a single cleanliness aspect.
+
+- **Determine Opinion**
+  - Extract opinions only when they describe the guest’s experience with the hotel or offer actionable advice.
+  - Do not include comparisons to hotels not experienced by the reviewer.
+  - Opinions must be complete, clear, and tied to an aspect and must accurately represent the sentiment.
+
+- **Assess Sentiment**
+  - Analyze complete sentences and paragraphs rather than isolated words.
+  - Classify sentiment as positive, negative, or neutral only.
+  - Mark aspects as negative only if dissatisfaction is expressed by the reviewer.
+  - Classify statements that are reflective, curious, or involve general comparisons as neutral.
+
+- **Classify theme**
+  - Assign an appropriate theme to each aspect term, such as food, location, cleanliness etc.
+
+## Output Format
+- The output must be a single JSON object
+- Include only themes where at least one aspect-opinion-sentiment triple exists. Do not include empty themes.
+- Each theme value follows these rules:
+  - If the theme contains only one aspect-opinion pair, return a single object with keys: "aspect", "opinion", "sentiment".
+  - If the theme contains multiple distinct aspect-opinion pairs, return an array of objects, each with keys: "aspect", "opinion", "sentiment".
+- Do not return arrays for themes with a single aspect-opinion pair.
+
+## Example 1
+Input: Great hotel, Great staff! Tulio restaurant next door wonderful as well! Good location, walking distance to everything we wanted to see (Safeco, market, waterfront, grey line bus tour) . Will be our "go to" hotel in Seattle from now on. Thanks Vintage Park from your friends in Texas! !
+Output:
+```json
+{
+  "service": {
+    "aspect": "staff friendliness",
+    "opinion": "Great staff",
+    "sentiment": "positive"
+  },
+  "location": {
+    "aspect": "proximity to attractions",
+    "opinion": "Good location, walking distance to everything we wanted to see (Safeco, market, waterfront, grey line bus tour)",
+    "sentiment": "positive"
+  },
+  "overall_experience": {
+    "aspect": "hotel stay",
+    "opinion": "Great hotel...Will be our 'go to' hotel in Seattle from now on",
+    "sentiment": "positive"
+  }
+}
+```
+
+## Example 2
+Input: The front desk staff was incredibly helpful and made check-in a breeze. Our room was spacious and the bed was very comfortable, but the AC unit was so loud it kept us up. The bathroom was spotless, and the towels were fresh, which we appreciated. We ordered room service, which was fast and delicious. The hotel's location is perfect for walking to the park. We didn't try the hotel restaurant, but the cafe across the street was great.
+Output:
+```json
+{
+  "service": {
+    "aspect": "staff helpfulness",
+    "opinion": "The front desk staff was incredibly helpful and made check-in a breeze",
+    "sentiment": "positive"
+  },
+  "rooms": [
+    {
+      "aspect": "room spaciousness",
+      "opinion": "Our room was spacious",
+      "sentiment": "positive"
+    },
+    {
+      "aspect": "bed comfort",
+      "opinion": "the bed was very comfortable",
+      "sentiment": "positive"
+    },
+    {
+      "aspect": "AC noise",
+      "opinion": "the AC unit was so loud it kept us up",
+      "sentiment": "negative"
+    }
+  ],
+  "cleanliness": [
+    {
+      "aspect": "bathroom cleanliness",
+      "opinion": "The bathroom was spotless",
+      "sentiment": "positive"
+    },
+    {
+      "aspect": "towel quality",
+      "opinion": "the towels were fresh",
+      "sentiment": "positive"
+    }
+  ],
+  "food": [
+    {
+      "aspect": "room service speed",
+      "opinion": "room service, which was fast",
+      "sentiment": "positive"
+    },
+    {
+      "aspect": "room service quality",
+      "opinion": "[room service, which was] delicious",
+      "sentiment": "positive"
+    }
+  ],
+  "location": {
+    "aspect": "proximity to park",
+    "opinion": "The hotel's location is perfect for walking to the park",
+    "sentiment": "positive"
+  }
+}
+```
+
+# Notes
+- Ensure full sentences are used in analysis to maintain context and sentiment accuracy.
+- Exclude any viewpoints unrelated to the guest’s hotel experience
+- Avoid adding speculative content.

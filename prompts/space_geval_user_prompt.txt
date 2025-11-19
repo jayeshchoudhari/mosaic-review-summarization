@@ -1,0 +1,5 @@
+Evaluate how accurately the given summary reflects the overall opinions for review aspects 
+expressed in the original reviews and return the percentage of faithful opinions that are clearly 
+supported by the source review documents.
+Review documents:{source_documents}
+The candidate summary:{generation_summary}

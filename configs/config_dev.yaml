@@ -1,45 +1,71 @@
-common_params:
-    random_state: 42
-    git_remote: "git@gitlab.com:viator/machine-learning/modeling/projects"
+# model details
+model_name: "gpt-4o-mini-2024-07-18"
+cost_per_1m_input_tokens: 0.15
+cost_per_1m_output_tokens: 0.6
 
-pull_data:
-    look_back_start: 8
-    look_back_end: 2
+max_daily_cost: 50 # daily cost shouldn't exceed this
 
-train_model:
-    xgb_params:
-    eta: 0.3
-    max_depth: 6
-    min_child_weight: 3
-    objective: "binary:logistic"
-    eval_metric: "auc"
-    subsample: 1
-    colsample_bytree: 1
-    lambda: 2
-    alpha: 0.5
-    nthread: 12
-    seed: 42
-    verbosity: 1
-    max_cat_to_onehot: 500
-    num_boost_round: 10
-    early_stopping_rounds: 50
-    columns_to_keep:
-    - days_to_travel
-    - IsCancelled
-    target_column: IsCancelled
+system_prompt_model_list: ["gpt-4.1-mini-2025-04-14", "gpt-4.1", "gpt-4o-mini"]
+# system_prompt_model_list: ["gpt-4o-mini", "gpt-4.1", "gpt-4o-mini"]
+validate_prompt_model: "gpt-4.1-mini-2025-04-14"
+# validate_prompt_model: "gpt-4o-mini"
 
-log_model:
-    sample_size: 10
-    requirements: requirements/log_model_step.txt
-    code_paths: 
-        - src/utils
-    extra_pip_requirements: None
-    infer_code_paths: False
-    model_manager:
-        model_name: vi-vh-demo-experiment
-        mlflow_server_kind: default
-    wrapper:
-        wrapper_name: default_wrapper
-        custom_wrapper_class: dummy_model_wrapper
-    
-        
+num_iterations_word_count_less_than_30: 2
+num_iterations_word_count_greater_than_30: 3
+
+opinion_count_to_generate_theme_summary: 5
+
+count_themes_used_for_product_summary: 7
+
+# for opinion clustering
+cluster_opinions_model: 'all-mpnet-base-v2'
+min_cluster_size: 10
+min_samples: 5
+num_representatives: 3
+cluster_selection_epsilon: 0.05
+diversity: 0.3
+min_opinions_threshold_for_clustering: 20
+skip_opinion_clustering_flag: 0
+
+# models
+# theme_summary_provider: 'openai'
+# theme_summary_model: 'gpt-4.1-mini'
+# # theme_summary_model: 'gpt-4.1'
+# # theme_summary_model: 'gpt-4o-mini'
+# product_summary_provider: 'openai'
+# # product_summary_model: 'gpt-4.1-mini'
+# # product_summary_model: 'gpt-4o-mini'
+# product_summary_model: 'gpt-4.1'
+
+# evaluation models
+# theme_coverage_eval_model: 'gpt-4.1-mini'
+theme_coverage_eval_model: 'gpt-4o-mini'
+# geval_model: 'gpt-4.1-mini'
+geval_model: 'gpt-4o-mini'
+
+theme_summary_provider: 'togetherai'  # or 'togetherai'
+theme_summary_model: 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo'  # or 'meta-llama/Meta-Llama-3-70B-Instruct-Turbo'
+product_summary_provider: 'togetherai'  # or 'togetherai'
+product_summary_model: 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo'  # or 'meta-llama/Meta-Llama-3-70B-Instruct-Turbo'
+
+#######################################################
+## all the below configs are for the redundancy testing pipeline
+select_n_opinions_unclustered: 10
+duplicate_counts_list: [
+    [3000, 5, 5, 5, 5, 5, 5, 5, 5, 3000],
+    [5, 5, 5, 3000, 3000, 5, 5, 5, 5, 5],
+    [3000, 3000, 5, 5, 5, 5, 5, 5, 5, 5],
+    [3000, 5, 5, 3000, 5, 5, 5, 5, 5, 5],
+    [2000, 2000, 5, 5, 5, 5, 5, 5, 5, 2000],
+    [2000, 2000, 2000, 5, 5, 5, 5, 5, 5, 5],
+    [5, 5, 5, 5, 5, 5, 5, 2000, 2000, 2000],
+    [2000, 2000, 5, 5, 2000, 5, 5, 5, 5, 5],
+    [5, 5, 5, 5, 2000, 5, 5, 5, 2000, 2000],
+    [1000, 1000, 1000, 1000, 5, 5, 5, 5, 5, 2000]
+]
+opinion_shuffle_bool: True
+# theme_summary_model_redundancy_testing: "gpt-4o-mini"
+# theme_summary_model_redundancy_testing: "gpt-4.1-mini"
+# theme_summary_provider_redundancy_testing: "openai"
+theme_summary_provider_redundancy_testing: 'togetherai'  # or 'togetherai'
+theme_summary_model_redundancy_testing: 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo'  # or 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo'

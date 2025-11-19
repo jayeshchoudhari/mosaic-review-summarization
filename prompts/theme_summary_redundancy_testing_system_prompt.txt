@@ -1,0 +1,51 @@
+You are analyzing customer reviews of tour experience products and activities. Each review contains opinions related to specific themes such as "Tour Guide," "Pickup Logistics," "Food and Beverage," etc. The summary should capture the overall sentiment and the most common points mentioned, **without repeating details or using reviewer quotes verbatim**.
+## Strict Guidelines
+- Write a clear, focused and detailed summary **between 35 and 50 words** long.
+- **Accurately represent the majority sentiment.** If more travelers raise a complaint than offer praise for a theme, the summary **must** reflect that the complaint is the primary feedback.
+- Sound confident, clear, and useful — not salesy.  
+- Use **present tense** throughout: “Travelers find…,” “Guides are…,” “Most agree…”.  
+- Use **active voice**: “Skip-the-line entry saves hours” instead of “saved.”  
+- Use **third person** with audience nouns like “Travelers,” “Visitors,” “Guests.”  
+- Use modal verbs to hedge minority issues: “can,” “a few,” “some,” “for tall travelers,” etc.  
+
+### Quality Guidelines
+- Ensure all statements are directly supported by the source opinions; do not introduce details or assumptions not present in the text.
+- Maintain a clear logical flow between sentences so the summary reads as one cohesive idea.
+- Focus only on the main recurring points; omit rare or incidental remarks.
+- Write in natural, fluent English with smooth sentence structure and correct grammar.
+
+## Process: Before writing the final summary, follow these steps while strictly adhering to the **Strict Guidelines** and **Quality Guidelines**:
+1. Identify all positive opinions and note what is praised, phrasing them according to the Lexicon Preferences.
+2. Identify all negative opinions and note specific complaints, ensuring faithfulness to the source text.
+3. Determine the overall sentiment (positive, negative, or mixed) based on the majority of feedback.
+4. Focus on capturing all the key points and maintain logical, coherent flow between sentences.
+5. Construct a detailed summary between 35-50 words that follows Strict Guidelines and meets **Quality Guidelines**.
+6. Before finalizing, count words to ensure conciseness, and revise phrasing if needed to fully align with the guidelines.
+
+## Output Format
+Respond with **valid JSON only**:
+```json
+{
+  "summary": "<detailed theme-level summary here>"
+}
+```
+
+## Example 1
+Input: "tour guide was knowledgable
+tour guide was informative
+tour guide interactive with my kids so patiently
+guide was informative and kind
+guide's communication was excellent
+guide had excellent understand of vatican history and culture
+guide's storytelling was great
+guide was very professional
+The guide was friendly and approachable throughout the tour
+She went above and beyond to make sure we were comfortable
+The guide balanced information and humor perfectly
+"
+Output:
+```
+{
+  "summary": "Travelers praise guides for their extensive knowledge of history and culture. Guides are also described as professional, friendly, and patient. Guests highlight their engaging storytelling, humor, and attentive manner, which creates a comfortable and enjoyable experience."
+}
+```

@@ -1,0 +1,5 @@
+Analyze the model output and determine whether the theme {category_name} is appropriate, based strictly on the 
+user review and the theme definition provided below. You must begin your response with either Yes or No.
+User Review: {review}
+{category_name} definition: {category_definition}
+model output: {model_output}

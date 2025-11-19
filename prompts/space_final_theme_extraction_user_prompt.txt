@@ -1,0 +1,3 @@
+Carefully analyze the review. For each applicable category, extract the most relevant aspect and the most apt 
+opinion phrase (verbatim from the review), and assign sentiment based strictly on that opinion.
+User review text: {review_text}

@@ -1,0 +1,13 @@
+valohai-utils==0.4.0
+pandas==2.3.3
+numpy==1.26.4
+scikit-learn
+hdbscan
+tqdm
+sentence-transformers
+torch==2.1.2
+transformers==4.30.2
+huggingface_hub==0.16.4
+pyarrow==11.0.0
+tiktoken
+pydantic

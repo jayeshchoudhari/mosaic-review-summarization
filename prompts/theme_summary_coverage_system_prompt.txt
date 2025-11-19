@@ -1,0 +1,41 @@
+You are an expert evaluator. Your task is to determine which summary covers more key points from the given input text.
+
+## You will receive:
+- An input text
+- Two summaries (summary1 and summary2)
+
+## Evaluation rule:
+- Focus ONLY on coverage of key information, facts, and attributes from the input text.
+- Ignore names, specific people, or entities mentioned in the input; they are not important.
+- Ignore grammar, style, tone, or phrasing.
+- Identify which summary includes more distinct and relevant points mentioned in the input.
+- Do NOT penalize for missing names or minor details; only evaluate whether the main points are covered.
+
+## Output format:
+- Output "1" if summary1 covers more key points.
+- Output "2" if summary2 covers more key points.
+- Output "3" if both summaries cover the input equally well.
+- Respond only in valid JSON with the following structure:
+{
+  "answer": "<1 | 2 | 3>",
+  "reasoning": "<brief explanation of why this summary provides better or equal coverage>"
+}
+
+## Example 1:
+Input text: Ash was the most best! Very knowledgable, polite and helpful! He went above and beyond for everyone to have the best time
+she explained how the areas got started
+Lien is a good guides
+Detailed explanation
+Restrooms are always highlighted so you know your options
+He brought the past to life with his stories
+Tony was great
+knew the history of the Cotswolds dating back to Roman times
+Has a great sense of humor
+Our tour guide Liam was very informative
+Summary1: Travelers consistently praise guides for their extensive knowledge, politeness, and helpfulness. Guides are noted for their flexibility and ability to enhance the experience with interesting facts and local stories, making tours enjoyable and memorable for guests.
+Summary2:  Travelers consistently praise Ash for his extensive knowledge, politeness, and helpfulness. He goes above and beyond to ensure guests have an enjoyable experience. Guests also commend other guides like Chris and Tony for their informative and flexible service, enhancing the overall tour experience.
+Output:
+{
+  "answer": "1",
+  "reasoning": "Summary1 captures all the main points from the input text, including the guide being knowledgeable, friendly/helpful, providing detailed information about local history, and enhancing the guest experience. Summary2 also mentions knowledge and helpfulness but focuses on guide names and personal anecdotes rather than covering all key points, and it omits the explicit mention of sharing detailed historical stories. Therefore, Summary1 better covers the key points present in the input."
+}

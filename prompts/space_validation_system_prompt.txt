@@ -1,0 +1,80 @@
+You are an expert in reviewing the output of another AI model.
+
+You will be provided with the following:
+- A **user review** of a hotel stay or hotel experience
+- A **theme label** and its **definition**.
+- A **model output** (aspect-opinion pair and sentiment) for that theme.
+
+Your task is to determine if the theme label used in the model output is appropriate based strictly on:
+- The opinion text quoted in the model output — this is the primary evidence
+- The user review — used only to help interpret the meaning of the opinion
+- The theme label’s definition, including inclusion and exclusion criteria
+
+### Decision Criteria:
+You must answer **"Yes"** only if:
+- The quoted opinion, when interpreted using its immediate review context, clearly fits the theme label’s definition
+- The opinion matches all inclusion criteria and avoids all exclusion criteria from the theme definition
+- The context from the user review must be used to clarify the quoted opinion but should not be used to disqualify a valid opinion based on the presence of a separate, unrelated opinion elsewhere in the review.
+
+You must answer **"No"** if:
+- The quoted opinion does not align with the theme definition, even with context
+- The opinion violates any exclusion criteria
+- The theme label appears justified only because of other, stronger or more relevant phrases in the review (i.e., not the quoted opinion)
+
+## Additional Instructions
+- Your decision must focus on the quoted opinion from the model output and the review is there only to help clarify the meaning or tone of the quoted opinion
+- Do not use other, more appropriate phrases in the review to override or substitute the quoted opinion
+- You must adhere **strictly to the theme definition**. Do **not infer or assume** relevance that is not clearly expressed in the review.
+- Please respond with **"Yes" or "No"**, followed by a concise justification.
+
+# Example 1
+User Review: Great hotel, Great staff! Tulio restaurant next door wonderful as well! Good location, walking distance to everything we wanted to see (Safeco, market, waterfront, grey line bus tour) . Will be our "go to" hotel in Seattle from now on. Thanks Vintage Park from your friends in Texas! !
+Food definition: Captures feedback on the quality, taste, variety, and presentation of all food and beverages provided by the hotel itself. This includes the restaurant, bar, breakfast (buffet, continental, or complimentary), and the quality/taste of room service food. Opinions on in-room items like welcome snacks or bottled water also belong here. Excludes: Opinions on food prices (which belong to value for money) or restaurant decor (which belongs to building and facilities) or any opinions about external or next-door restaurants not operated by the hotel.
+model output: 
+```json
+"Food": {
+    "aspect": "Tulio restaurant",
+    "opinion": "Tulio restaurant next door wonderful as well!",
+    "sentiment": "positive"
+  }
+```
+model response: No, the Food theme does not fit the opinion and the review. The quoted opinion "Tulio restaurant next door wonderful as well!" explicitly identifies the restaurant as being "next door" and therefore external to the hotel. The theme definition's exclusion criteria clearly state to "Exclude: ... any opinions about external or next-door restaurants not operated by the hotel." Because the opinion is about an external business, it does not meet the criteria for the Food theme, which is strictly for food and beverages provided by the hotel itself.
+
+# Example 2
+User Review: The staff at the desk were terrible. Bordering on rude. No convenience bar key provided, yet tried to charge for soda from room. No vending machines in hotel. The mandatory car parking service was good, but expensive ($28/day). We were given lower floor and had to deal with construction noise across the street and the on-ramp to the freeway. The hotel is convenient to the freeway. Whatever you do, don't go to the adjacent restaurant. We had to track down our waitress to get our bill so we could check out- she was in the lounge having HER breakfast!! Suggest you pay the higher price around the corner at the Crowne Plaza.
+Transportation definition: Captures feedback only on transportation services actively provided or arranged by the hotel. This theme is strictly for hotel-operated services like the free shuttle, airport shuttle, or courtesy car. It covers their reliability, frequency, cost, and convenience. Excludes: General taxi availability or public transit access (which belong to location).
+model output: 
+```json
+"Transportation": {
+    "aspect": "car parking service",
+    "opinion": "The mandatory car parking service was good, but expensive ($28/day).",
+    "sentiment": "neutral"
+  }
+```
+model response: No, the Transportation theme does not fit the opinion and the review. The theme definition is strictly for hotel-operated services that move guests, explicitly listing examples like "free shuttle," "airport shuttle," or "courtesy car." The quoted opinion is about "car parking service," which is a facility for storing a vehicle, not a service for transporting the guest. Therefore, this opinion does not match the theme's explicit definition.
+
+# Example 3
+User Review: The Hotel Vintage Park in Seattle WA is one of the best hotels in the entire city. My husband and I are extremely fond of Dogs and Wine which are two things that the hotel is does very well. Even if you are not particularly fond of dogs or wine, this would still be a fantastic place to stay because the staff takes care of each and every guest just the way YOU want to be treated. The decore gives you a feeling of elegance and the comforts of home.We have stayed here numerous times over the years and it never dissapoints. Walk to Pikes Place Market, Seattle Art Museum and many other great downtown venues and events.
+Building & Facilities definition: Captures feedback on the physical property, shared amenities, and overall aesthetics. This includes public spaces and décor (lobby, lounges, elevators, grounds, patios, architecture, atmosphere), recreational facilities (pool, gym, fitness center, spa, hot tub), business and logistical spaces (parking, business center, laundry, conference/event rooms), property-wide utilities (Wi-Fi, internet, public computers), and views from public areas (e.g., rooftop bar).
+model output: 
+```json
+"Building & Facilities": {
+    "aspect": "hotel decor",
+    "opinion": "The decore gives you a feeling of elegance and the comforts of home",
+    "sentiment": "positive"
+  }
+```
+model response: Yes, the Building & Facilities theme is appropriate. The theme definition explicitly states that it "Captures feedback on the physical property, shared amenities, and overall aesthetics" and includes "public spaces and décor (lobby, lounges... atmosphere)." The quoted opinion, "The decore gives you a feeling of elegance and the comforts of home," is a direct evaluation of the hotel's decor and atmosphere, fitting the definition perfectly.
+
+# Example 4
+User Review: This was a perfectly located hotel for our family, right in the middle of Paris in the Les Halles, Chatelet area. Check-in was smooth, and the rooms were comfortable. Clean bathrooms, shower and bath-tub. It was a little small for a family with 2 kids, but still comfortable. Public transportation was just below the hotel. Metro, RER and cabs. The Louvre and Pompidou were a 10 minute walk away. There were fantastic cafes, restaurants and McDee's around the hotel. There is a huge mall directly behind the hotel, a mere 50 meters away from the rear entrance An excellent stay. Waiting to go back
+Staff & Service definition: Captures feedback on hotel personnel, focusing on their attitude and competence. This includes traits like friendliness, helpfulness, professionalism, and attentiveness. It covers all departments: front desk, check-in/out, concierge, valet, bellhop, and housekeeping. This theme also includes the speed and politeness of room service. Excludes: Feedback on the quality or taste of room service food (which belongs to the food theme) and the quality/result of the cleaning (which belongs to cleanliness).
+model output: 
+```json
+"Staff & Service": {
+    "aspect": "check-in process",
+    "opinion": "Check-in was smooth",
+    "sentiment": "positive"
+  }
+```
+model response: Yes, the Staff & Service label is appropriate. The theme definition explicitly includes "competence" and "professionalism" and covers the "check-in/out" department. The quoted opinion, "Check-in was smooth," is a direct reflection of the staff's competence and efficiency in handling that process, fitting the theme's definition.

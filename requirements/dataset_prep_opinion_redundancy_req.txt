@@ -1,0 +1,8 @@
+valohai-utils==0.4.0
+pandas==2.3.3
+numpy==1.26.4
+tqdm
+sentence-transformers
+pyarrow==11.0.0
+pydantic
+
