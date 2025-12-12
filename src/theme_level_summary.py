@@ -69,16 +69,7 @@ def summarize_opinions_parallel(df, system_prompt, user_prompt, max_threads=64):
         # Count total opinions used for this theme summary
         opinion_count = len(opinions_with_sentiment)
         
-        # Check if we have enough opinions to generate summary
-        if opinion_count < config["opinion_count_to_generate_theme_summary"]:
-            print(f"⏭️  SKIPPED: {product} x {theme} - only {opinion_count} opinions (threshold: {config['opinion_count_to_generate_theme_summary']})")
-            return {
-                "skipped": True,
-                "productcode": product,
-                "data_type": data_type,
-                "theme": theme,
-                "opinion_count": opinion_count
-            }
+        # Note: Threshold check removed - filtering happens upstream before parallel processing
         
         # Organize opinions by sentiment: positive first, then negative
         positive_opinions = []
@@ -229,25 +220,175 @@ else:
 
 print("Shape of input data", review_themes_data.shape)
 
-count_themes_per_product = review_themes_data.groupby(['productcode'], as_index=False).agg({'theme' : 'nunique'})
-# Sort descending by theme count
-count_themes_per_product = count_themes_per_product.sort_values('theme', ascending=False)
+# Define min_opinion_count globally for both branches
+min_opinion_count = config['opinion_count_to_generate_theme_summary']
 
-# product_subset = count_themes_per_product.iloc[1:5]['productcode'].tolist()
-# review_themes_data_filtered_v1 = review_themes_data[review_themes_data['productcode'].isin(product_subset)]
-review_themes_data_filtered_v1 = review_themes_data.copy()
-print(review_themes_data_filtered_v1.shape)
-print("Shape of input data after filtering", review_themes_data_filtered_v1.shape)
+# filtering for only those 6 themes that are present in SPACE dataset
+if config['top_6_theme_as_per_space_dataset']:
+    SPACE_6_THEMES = ['Cleanliness', 'Rooms', 'Location', 'Staff & Service', 'Food', 'Building & Facilities']
+    
+    # Filter to 6 themes
+    review_themes_data_6themes = review_themes_data[review_themes_data['theme'].isin(SPACE_6_THEMES)]
+    print("Shape of input data after filtering for 6 themes", review_themes_data_6themes.shape)
+    
+    # Calculate opinion count per product x theme
+    opinion_count_per_theme = review_themes_data_6themes.groupby(
+        ['productcode', 'data_type', 'theme'], as_index=False
+    ).size().rename(columns={'size': 'opinion_count'})
+    
+    print(f"\n{'='*60}")
+    print(f"📊 SPACE 6-THEME MODE FILTERING")
+    print(f"{'='*60}")
+    print(f"   Minimum opinion count threshold: {min_opinion_count}")
+    print(f"   Total product x theme combinations: {len(opinion_count_per_theme)}")
+    
+    # Filter by minimum opinion count
+    themes_above_threshold = opinion_count_per_theme[
+        opinion_count_per_theme['opinion_count'] >= min_opinion_count
+    ]
+    
+    print(f"   Combinations after opinion threshold: {len(themes_above_threshold)}")
+    print(f"   Combinations filtered out: {len(opinion_count_per_theme) - len(themes_above_threshold)}")
+    
+    # Check theme coverage per product
+    theme_coverage = themes_above_threshold.groupby('productcode')['theme'].nunique()
+    products_with_all_6 = (theme_coverage == 6).sum()
+    products_with_less = (theme_coverage < 6).sum()
+    
+    print(f"\n   Products with all 6 themes: {products_with_all_6}")
+    print(f"   Products with < 6 themes: {products_with_less}")
+    
+    if products_with_less > 0:
+        print(f"   ⚠️  {products_with_less} products missing some of the 6 themes (after opinion filtering)")
+        # Detailed breakdown
+        for n_themes in sorted(theme_coverage.unique()):
+            count = (theme_coverage == n_themes).sum()
+            print(f"      - {count} products have {int(n_themes)} themes")
+    
+    print(f"{'='*60}\n")
+    
+    # Merge to keep only themes above threshold
+    review_themes_data_final = review_themes_data_6themes.merge(
+        themes_above_threshold[['productcode', 'data_type', 'theme']],
+        on=['productcode', 'data_type', 'theme'],
+        how='inner'
+    )
+    
+    # Create variable for tracking missing themes per product
+    all_products = opinion_count_per_theme['productcode'].unique()
+    missing_themes_data = []
+    for product in all_products:
+        product_themes = set(themes_above_threshold[themes_above_threshold['productcode'] == product]['theme'])
+        missing = set(SPACE_6_THEMES) - product_themes
+        if missing:
+            for theme in missing:
+                # Check if it was filtered by opinion count or truly missing
+                original_count = opinion_count_per_theme[
+                    (opinion_count_per_theme['productcode'] == product) & 
+                    (opinion_count_per_theme['theme'] == theme)
+                ]
+                if len(original_count) > 0:
+                    missing_themes_data.append({
+                        'productcode': product,
+                        'theme': theme,
+                        'opinion_count': original_count['opinion_count'].values[0],
+                        'reason': 'Below opinion threshold'
+                    })
+                else:
+                    missing_themes_data.append({
+                        'productcode': product,
+                        'theme': theme,
+                        'opinion_count': 0,
+                        'reason': 'Theme not present in data'
+                    })
+    
+else:
+    print(f"\n{'='*60}")
+    print(f"📊 THEME FILTERING PIPELINE")
+    print(f"{'='*60}")
+    print(f"   Initial data shape: {review_themes_data.shape}")
+
+    # Step 1: Filter themes by minimum opinion count threshold
+    # Calculate opinion count per product x theme
+    opinion_count_per_theme = review_themes_data.groupby(
+        ['productcode', 'data_type', 'theme'], as_index=False
+    ).size().rename(columns={'size': 'opinion_count'})
+
+    # Filter out themes below threshold
+    themes_above_threshold = opinion_count_per_theme[
+        opinion_count_per_theme['opinion_count'] >= min_opinion_count
+    ]
+
+    print(f"\n{'='*60}")
+    print(f"📊 STEP 1: Minimum Opinion Count Threshold")
+    print(f"{'='*60}")
+    print(f"   Minimum opinion count threshold: {min_opinion_count}")
+    print(f"   Themes before threshold filter: {len(opinion_count_per_theme)}")
+    print(f"   Themes after threshold filter: {len(themes_above_threshold)}")
+    print(f"   Themes filtered out: {len(opinion_count_per_theme) - len(themes_above_threshold)}")
+    print(f"{'='*60}\n")
+
+    # Merge to keep only themes above threshold
+    review_themes_data_filtered_by_threshold = review_themes_data.merge(
+        themes_above_threshold[['productcode', 'data_type', 'theme']],
+        on=['productcode', 'data_type', 'theme'],
+        how='inner'
+    )
+
+    # Step 2: Select top N themes per product based on opinion_count
+    top_n = config['count_themes_used_for_product_summary']
+
+    # Rank themes within each product (descending by opinion_count)
+    themes_above_threshold['rank'] = themes_above_threshold.groupby('productcode')['opinion_count'].rank(
+        ascending=False, 
+        method='first'  # First occurrence wins in case of tie
+    )
+
+    # Select only top N themes per product
+    top_n_themes = themes_above_threshold[themes_above_threshold['rank'] <= top_n]
+
+    print(f"{'='*60}")
+    print(f"📊 STEP 2: Top {top_n} Themes per Product Selection")
+    print(f"{'='*60}")
+    print(f"   Themes before top-N selection: {len(themes_above_threshold)}")
+    print(f"   Themes after top-N selection: {len(top_n_themes)}")
+    print(f"   Themes excluded by top-N filter: {len(themes_above_threshold) - len(top_n_themes)}")
+
+    # Check how many products have fewer than N themes
+    products_with_fewer_themes = top_n_themes.groupby('productcode').size()
+    products_below_n = (products_with_fewer_themes < top_n).sum()
+
+    print(f"\n   Products with fewer than {top_n} themes: {products_below_n}")
+    if products_below_n > 0:
+        print(f"   ⚠️  {products_below_n} products have fewer than {top_n} themes after filtering")
+    print(f"{'='*60}\n")
+
+    # Merge to keep only top N themes
+    review_themes_data_final = review_themes_data_filtered_by_threshold.merge(
+        top_n_themes[['productcode', 'data_type', 'theme']],
+        on=['productcode', 'data_type', 'theme'],
+        how='inner'
+    )
+
+print(f"{'='*60}")
+print(f"📊 FINAL DATA FOR THEME SUMMARY GENERATION")
+print(f"{'='*60}")
+print(f"   Rows: {review_themes_data_final.shape[0]}")
+print(f"   Unique products: {review_themes_data_final['productcode'].nunique()}")
+print(f"   Unique themes (total): {review_themes_data_final['theme'].nunique()}")
+print(f"   Unique product x theme combinations: {review_themes_data_final.groupby(['productcode', 'theme']).ngroups}")
+print(f"{'='*60}\n")
 
 # Read prompts
-with open('prompts/space_theme_summary_system_prompt.txt', 'r', encoding='utf-8') as f:
+# with open('prompts/space_theme_summary_system_prompt.txt', 'r', encoding='utf-8') as f:
+with open('prompts/space_theme_summary_system_prompt_from_paper.txt', 'r', encoding='utf-8') as f:
     system_prompt = f.read()
 with open('prompts/space_theme_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
     user_prompt = f.read()
 
 # Set max_threads based on provider to handle TogetherAI server overload
 max_threads = 32 if config["theme_summary_provider"] == "togetherai" else 64
-theme_summary_df, skipped_themes_df = summarize_opinions_parallel(review_themes_data_filtered_v1, system_prompt, user_prompt, max_threads=max_threads)
+theme_summary_df, skipped_themes_df = summarize_opinions_parallel(review_themes_data_final, system_prompt, user_prompt, max_threads=max_threads)
 
 # Add word count column for theme_summary
 theme_summary_df['summary_word_count'] = theme_summary_df['theme_summary'].apply(
@@ -257,13 +398,63 @@ theme_summary_df['summary_word_count'] = theme_summary_df['theme_summary'].apply
 logging.info(f"Shape of theme summary dataframe: {theme_summary_df.shape}")
 print("null check", theme_summary_df.isnull().sum())
 
-# Save skipped themes if any
-if skipped_themes_df is not None and len(skipped_themes_df) > 0:
-    skipped_themes_path = valohai.outputs().path('skipped_themes.csv')
-    # Only save relevant columns for skipped themes
-    skipped_themes_df[['productcode', 'data_type', 'theme', 'opinion_count']].to_csv(skipped_themes_path, index=False)
-    create_alias(skipped_themes_path, 'skipped_themes_current')
-    logging.info(f"Saved {len(skipped_themes_df)} skipped themes to: {skipped_themes_path}")
+# Save skipped themes (filtered out by threshold and top-N selection)
+if config['top_6_theme_as_per_space_dataset']:
+    # For 6-theme mode: log themes filtered by opinion threshold + missing themes
+    themes_filtered_by_threshold = opinion_count_per_theme[
+        opinion_count_per_theme['opinion_count'] < min_opinion_count
+    ]
+    
+    all_filtered_themes = themes_filtered_by_threshold[['productcode', 'data_type', 'theme', 'opinion_count']].assign(
+        reason='Below opinion threshold'
+    )
+    
+    # Add missing themes info
+    if missing_themes_data:
+        missing_themes_df = pd.DataFrame(missing_themes_data)
+        # Only add truly missing themes (not already in filtered list)
+        missing_only = missing_themes_df[missing_themes_df['reason'] == 'Theme not present in data']
+        if len(missing_only) > 0:
+            # Add data_type column to match schema
+            missing_only['data_type'] = review_themes_data['data_type'].iloc[0] if len(review_themes_data) > 0 else 'train'
+            all_filtered_themes = pd.concat([all_filtered_themes, missing_only], ignore_index=True)
+    
+    if len(all_filtered_themes) > 0:
+        skipped_themes_path = valohai.outputs().path('skipped_themes.csv')
+        all_filtered_themes.to_csv(skipped_themes_path, index=False)
+        create_alias(skipped_themes_path, 'skipped_themes_current')
+        logging.info(f"Saved {len(all_filtered_themes)} skipped theme combinations to: {skipped_themes_path}")
+        
+        below_threshold = len(all_filtered_themes[all_filtered_themes['reason'] == 'Below opinion threshold'])
+        missing = len(all_filtered_themes[all_filtered_themes['reason'] == 'Theme not present in data'])
+        logging.info(f"  - {below_threshold} filtered by opinion threshold")
+        if missing > 0:
+            logging.info(f"  - {missing} theme combinations not present in data")
+    else:
+        logging.info("No themes were filtered out - all 6 themes present for all products with sufficient opinions")
+        
+else:
+    # For dynamic theme mode: log both threshold and top-N filtering
+    themes_filtered_by_threshold = opinion_count_per_theme[
+        opinion_count_per_theme['opinion_count'] < min_opinion_count
+    ]
+    themes_filtered_by_topn = themes_above_threshold[themes_above_threshold['rank'] > top_n]
+    
+    # Combine both filtered sets
+    all_filtered_themes = pd.concat([
+        themes_filtered_by_threshold[['productcode', 'data_type', 'theme', 'opinion_count']].assign(reason='Below opinion threshold'),
+        themes_filtered_by_topn[['productcode', 'data_type', 'theme', 'opinion_count']].assign(reason='Excluded by top-N selection')
+    ], ignore_index=True)
+    
+    if len(all_filtered_themes) > 0:
+        skipped_themes_path = valohai.outputs().path('skipped_themes.csv')
+        all_filtered_themes.to_csv(skipped_themes_path, index=False)
+        create_alias(skipped_themes_path, 'skipped_themes_current')
+        logging.info(f"Saved {len(all_filtered_themes)} skipped themes to: {skipped_themes_path}")
+        logging.info(f"  - {len(themes_filtered_by_threshold)} filtered by opinion threshold")
+        logging.info(f"  - {len(themes_filtered_by_topn)} filtered by top-N selection")
+    else:
+        logging.info("No themes were filtered out")
 
 # Extract token usage data and save as CSV (single row with aggregated totals)
 if 'token_usage_this_iteration' in theme_summary_df.columns:

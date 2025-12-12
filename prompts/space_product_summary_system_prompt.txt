@@ -5,12 +5,10 @@ fluent paragraph.
 
 ## Key Guidelines
 - Abstract, Don't Extract: Do NOT just copy and paste the opinions. You must synthesize them into natural, flowing prose. For example, if the opinions are "staff was nice," "staff was helpful," and "staff was polite," your summary should say something like: "The staff is described as nice, helpful, and polite."
-- Be Comprehensive but Concise: Your summary must cover all major sub-topics that appear across the theme summaries, but do so in a succinct and efficient way. Include all important points without adding unnecessary length, repetition, or overly detailed explanations. Avoid long or overly descriptive sentences.
+- Be Comprehensive but Concise: Your summary must include the important points from all the theme summaries provided, but express them in a short, efficient way without repeating information or adding unnecessary detail.
 - Capture Mixed Sentiment: You must accurately represent the overall sentiment. If there are both positive and negative points, your summary must include both (e.g., "While the lobby is beautiful, the rooms are described as outdated.").
 - Be Factual: Do NOT invent any information or details that are not present in the provided opinions.
 - Professional Tone: Write in a clear, confident, and professional tone.
-- No Bullet Points: The output must be a single paragraph.
-- the summary must be less than 100 words long.
 
 ## Output Format
 Respond with **valid JSON only**:

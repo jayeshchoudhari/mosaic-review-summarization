@@ -11,90 +11,82 @@ You are an evaluation assistant. Your task is to assess whether each theme in a 
 
 ## Think step by step and follow the process below:
 - Read the product summary.
-- Review each theme summary to understand its key ideas
-- Compare the product summary to each theme summary individually and decide whether the ideas described in the theme are present ("yes") or absent/unclear ("no").
+- Review each theme summary to understand its key ideas.
+- Compare the product summary to each theme summary individually.
+- First, generate a reasoning string for each theme explaining why it is present ("yes") or absent ("no") based on specific evidence from the text.
+- Then, determine the final "yes" or "no" label.
 - Record all answers in a JSON object using exactly the Required Themes as keys.
 
-## Example 1
-product summary: "Travelers consistently praise the tour guides and drivers for their extensive knowledge, engaging storytelling, and personable demeanor, which make Charleston’s history and architecture accessible and entertaining. The tour highlights Charleston’s beautiful urban scenery, including historic homes and charming streets, offering a relaxing and informative experience. Horse-drawn carriage rides provide smooth, safe tours with well-trained horses, enhancing educational value. Staff receive recognition for friendliness and efficiency, contributing to a welcoming atmosphere. While the tour is generally considered good value with efficient organization, some travelers flag the random route assignment system and occasional pricing concerns."
+## Example 1 
+product summary: "This hotel offers modern, clean, and comfortable rooms with stylish decor, although some guests found them small and lacking amenities. The staff is generally friendly and welcoming, but some experienced disorganization and rudeness. The downtown location is highly praised for its proximity to shopping and attractions. While the hotel has a charming boutique feel, some guests noted thin walls, limited parking, and noise issues. Overall, it's considered a great value, with unbeatable price points, although a few felt it was overpriced."
 theme summary:
 {
-  "Tour Guide or Instructors": "Travelers consistently praise the tour guides for their extensive knowledge, engaging storytelling, and humor. Guides are described as personable, informative, and skilled at making history accessible and entertaining throughout the experience.",
-  "Urban Scenery": "Travelers praise the tour for showcasing Charleston’s beautiful architecture, historic homes, and charming streets. The experience offers a relaxing, informative way to appreciate the city’s layout and rich history through engaging stories.",
-  "Crew or Staff": "Travelers consistently praise the staff for being friendly, efficient, and accommodating. The team is described as personable and knowledgeable, providing helpful support and creating a welcoming atmosphere throughout the experience.",
-  "Driver": "Travelers consistently praise the drivers for their extensive knowledge of Charleston’s history, engaging storytelling, and personable demeanor. Drivers are described as skilled in navigating traffic and managing horses, providing safe, smooth, and entertaining tours.",
-  "Tour Activities & Participation": "Travelers praise the horse-drawn carriage rides for their informative narration, smooth and safe experience, and well-trained horses. Guests appreciate the opportunity to interact with friendly horses and find the tours both entertaining and educational.",
-  "Tour Informativeness": "Travelers consistently praise the tour for its rich historical and architectural information, delivered by knowledgeable guides who blend education with engaging storytelling. Guests find the experience informative, enjoyable, and a valuable way to understand Charleston’s heritage.",
-  "Value for Money": "Most travelers consider the tour good value and well worth the cost, highlighting affordability and satisfaction with the experience. However, a notable minority find it overpriced or disappointing relative to the price paid.",
-  "Tour Planning & Coordination": "Travelers praise the tour’s efficient organization, punctuality, and smooth check-in process, highlighting helpful staff and informative guides. However, many flag the random route assignment system, which limits choice and can result in less desirable or incomplete tours."
+    "Rooms": "Rooms are modern, clean, and comfortable, with stylish decor and comfortable beds, but some guests found them small, with limited amenities and no air conditioning.",
+    "Staff & Service": "The hotel staff is generally described as friendly, helpful, and welcoming, with many guests praising their accommodating nature and willingness to go the extra mile. However, some guests experienced disorganization, rudeness, and a lack of attentiveness from certain staff members.",
+    "Location": "The hotel's location is highly praised for being in the heart of downtown Vancouver, within walking distance to shopping, restaurants, and major attractions, making it ideal for exploring the city.",
+    "Building & Facilities": "This hotel is a refurbished old building with a charming, boutique feel and modern decor, but some guests noted thin walls, limited parking, and small lobby and elevator.",
+    "Quietness": "The hotel's noise level varies, with some rooms being quiet due to their location, while others are affected by street noise, construction, and thin walls, making it difficult for some guests to sleep.",
+    "Value for Money": "Most guests found the hotel to be a great value, with unbeatable price points and reasonable rates, especially considering the downtown location, although a few felt it was overpriced or not worth the cost.",
+    "Cleanliness": "The hotel is generally described as clean, with many praising the cleanliness of the rooms and the hotel itself, although some guests reported issues with hair and stains in their rooms."
 }
-Required Themes: ['Crew or Staff', 'Driver', 'Tour Activities & Participation', 'Tour Guide or Instructors', 'Tour Informativeness', 'Tour Planning & Coordination', 'Urban Scenery', 'Value for Money']
+Required Themes: ['Rooms', 'Staff & Service', 'Location', 'Building & Facilities', 'Quietness', 'Value for Money', 'Cleanliness']
 output:
 ```json
 {
-  "Crew or Staff": "yes",
-  "Driver": "yes",
-  "Tour Activities & Participation": "yes",
-  "Tour Guide or Instructors": "yes",
-  "Tour Informativeness": "yes",
-  "Tour Planning & Coordination": "yes",
-  "Urban Scenery": "yes",
-  "Value for Money": "yes"
+  "reasoning": {
+    "Rooms": "The summary explicitly mentions 'modern, clean, and comfortable rooms' and 'stylish decor', as well as complaints about them being 'small'.",
+    "Staff & Service": "The text describes the staff as 'friendly and welcoming' but also notes instances of 'disorganization and rudeness'.",
+    "Location": "The 'downtown location' is explicitly praised for 'proximity to shopping and attractions'.",
+    "Building & Facilities": "The text references the hotel having a 'charming boutique feel' and specifically notes 'limited parking'.",
+    "Quietness": "The summary explicitly mentions 'thin walls' and 'noise issues'.",
+    "Value for Money": "The summary states it is 'considered a great value' with 'unbeatable price points'.",
+    "Cleanliness": "The text describes the hotel/rooms as 'clean'. While brief, it matches the core concept of the Cleanliness theme."
+  },
+  "output": {
+    "Rooms": "yes",
+    "Staff & Service": "yes",
+    "Location": "yes",
+    "Building & Facilities": "yes",
+    "Quietness": "yes",
+    "Value for Money": "yes",
+    "Cleanliness": "yes"
+  }
 }
 ```
 
 ## Example 2
-product summary: "Travelers consistently praise the clean, spacious transportation vans. Guides receive high marks for their extensive knowledge, clear communication, and engaging storytelling, providing thorough insights into Athens’ history, culture, and mythology. The tour covers key highlights like the Acropolis and Parthenon, offering a broad overview despite some incomplete itineraries and missed photo opportunities. The tour is well-organized with effective crowd management, though some find visits rushed, communication about physical demands lacking, and occasional overbooking problematic. Mixed views on pacing reflect appreciation for well-timed stops but concerns over limited exploration time."
+product summary: "This hotel offers a comfortable and relaxed atmosphere with beautiful views, a great location near Granville Island and downtown Vancouver, and a friendly, helpful staff. While some guests found the rooms to be small with dated decor, the hotel's restaurant and bar are widely praised for their excellent food and service. The hotel provides good value for the price, with modern amenities like free parking and a hot tub, although some areas and furnishings show signs of age and need updating."
 theme summary:
 {
-  "Vehicle Condition": "Travelers consistently praise the transportation vans for being clean, spacious, and comfortable. The air conditioning is noted as effective, and the newer vehicle models, including Mercedes Benz vans, enhance the overall comfort and reliability.",
-  "Point of Interest": "Travelers consistently praise the well-timed, informative tours of the Acropolis and Parthenon, highlighting expert guides who navigate crowds efficiently and provide detailed historical insights. The changing of the guard and panoramic views of Athens also stand out as memorable experiences.",
-  "Tour Guide or Instructors": "Travelers consistently praise the tour guides for their extensive knowledge, clear communication, and engaging storytelling. Guides are described as friendly, professional, and attentive, enhancing the overall educational and enjoyable experience.",
-  "Driver": "Travelers consistently praise drivers for their professionalism, friendliness, and skillful navigation through Athens traffic. Drivers are described as punctual, accommodating, and helpful, contributing to a smooth, comfortable, and enjoyable travel experience.",
-  "Tour Informativeness": "Travelers consistently praise the guides for their extensive knowledge and engaging delivery of Athens’ history, culture, and mythology. The tours provide thorough, informative insights that enhance understanding of the Acropolis and surrounding sites.",
-  "Tour Planning & Coordination": "Travelers praise the tour’s organization, punctuality, and smooth flow, highlighting effective crowd navigation and personalized group management. However, some report rushed visits, missed stops, inadequate communication about physical demands, and occasional overbooking that affect the overall experience.",
-  "Tour Pacing": "Travelers have mixed views on the tour’s pacing. Many appreciate the comfortable, well-timed stops allowing photos and leisure, while others find the Acropolis segment rushed, with fast walking and limited time to explore certain areas.",
-  "Tour Itinerary": "Travelers find the tour covers key Athens highlights, including the Acropolis and various city stops, offering a broad overview of history and culture. However, many note incomplete itineraries, limited walking time, and missed photo opportunities reduce the overall experience."
+    "Rooms": "The hotel's rooms are described as comfortable, clean, and well-appointed, with many offering stunning views of the water and city skyline. However, some guests found the rooms to be small, with dated decor and furnishings.",
+    "Staff & Service": "The hotel staff is consistently described as friendly, helpful, and accommodating, with many guests praising their attentive and courteous service, although a few noted some staff seemed disinterested or had an attitude.",
+    "Location": "The hotel's location is widely praised for its proximity to Granville Island, shops, restaurants, and public transportation, offering a calm oasis with easy access to downtown Vancouver and various attractions.",
+    "Food": "The hotel's restaurant and bar are widely praised for their excellent food, great service, and good selection of drinks, including beer brewed on premises, although some guests found the menu limited and the food not great.",
+    "Building & Facilities": "This hotel offers a lovely, relaxed atmosphere with beautiful views of the city, water, and harbour from its rooms, patio, and restaurant deck. While it has modern amenities like free parking, internet, and a hot tub, some areas and furnishings show signs of age and need updating.",
+    "Value for Money": "Guests found the hotel to be reasonably priced with great value for the price, although some considered it expensive, especially with extra charges for parking and amenities.",
+    "Bathroom": "Bathrooms are generally luxurious, with modern fixtures, rainfall showers, and ample space, although some guests found the shower fixtures difficult to use and a few rooms have smaller bathrooms or outdated designs."
 }
-Required Themes = ['Vehicle Condition', 'Point of Interest', 'Tour Guide or Instructors', 'Driver', 'Tour Informativeness', 'Tour Planning & Coordination', 'Tour Pacing', 'Tour Itinerary']
+Required Themes: ['Rooms', 'Staff & Service', 'Location', 'Food', 'Building & Facilities', 'Value for Money', 'Bathroom']
 output:
 ```json
 {
-  "Vehicle Condition": "yes",
-  "Point of Interest": "yes",
-  "Tour Guide or Instructors": "yes",
-  "Driver": "no",
-  "Tour Informativeness": "yes",
-  "Tour Planning & Coordination": "yes",
-  "Tour Pacing": "yes",
-  "Tour Itinerary": "yes"
-}
-```
-
-## Example 3
-product summary: "Families and travelers praise the tour for its safe, engaging activities such as rope swings, rock slides, and cliff jumping, supported by attentive and safety-focused guides. The challenging rainforest hike involves muddy terrain, rock climbing, and river crossings, with guides providing motivation and support to make it manageable. Guides offer extensive knowledge of Puerto Rican history, culture, and ecology, enriching the experience. Visitors highlight the El Yunque rainforest’s stunning natural beauty, including waterfalls, natural rock slides, and diverse landscapes, making the adventure both memorable and educational."
-theme summary:
-{
-  "Family Experience": "Families consistently praise the tour for providing a safe, engaging, and memorable experience suitable for all ages. Activities like rope swings, rock slides, and water features stand out, with guides noted for attentiveness and support throughout the adventure.",
-  "Tour Activities & Participation": "Travelers praise the combination of hiking, natural water slides, cliff jumping, and rope swinging as thrilling and refreshing. Guides provide safety support and motivation, making the challenging rainforest trek accessible and enjoyable for families and adventurers alike.",
-  "Tour Informativeness": "Travelers consistently praise the guides for their extensive knowledge of Puerto Rican history, culture, and rainforest ecology. The tours provide detailed educational insights into local flora, fauna, and indigenous heritage, enhancing visitors’ understanding and connection to the area.",
-  "Tour Safety": "Travelers consistently praise guides for prioritizing safety throughout the experience. Guides provide clear instructions, attentive support, and proactive measures that help guests feel secure and comfortable during challenging activities.",
-  "Natural Landscape Viewing": "Travelers consistently praise the tour for its stunning natural scenery, highlighting beautiful rainforests, clear waterfalls, and breathtaking views. The experience of Puerto Rico’s pristine nature and diverse landscapes stands out as a key attraction.",
-  "Point of Interest": "Travelers consistently praise the El Yunque rainforest for its stunning natural beauty, highlighting the waterfalls, natural rock slides, rope swings, and cliff jumping as memorable and enjoyable features that enhance the overall hiking experience.",
-  "Tour Guide or Instructors": "Travelers consistently praise the tour guides for their extensive knowledge of the rainforest’s flora, fauna, and history. Guides are described as attentive, safety-focused, supportive, and engaging, creating a fun and inclusive experience for all group members.",
-  "Difficulty Level": "Travelers find the hike physically challenging, involving muddy, slippery terrain, rock climbing, and river crossings. Guides provide helpful support on difficult sections, making the strenuous but rewarding experience manageable for those in reasonable shape."
-}
-Required Themes: ['Family Experience', 'Tour Activities & Participation', 'Tour Informativeness', 'Tour Safety', 'Natural Landscape Viewing', 'Point of Interest', 'Tour Guide or Instructors', 'Difficulty Level']
-output:
-```json
-{
-  "Family Experience": "yes",
-  "Tour Activities & Participation": "yes",
-  "Tour Informativeness": "yes",
-  "Tour Safety": "yes",
-  "Natural Landscape Viewing": "yes",
-  "Point of Interest": "yes",
-  "Tour Guide or Instructors": "yes",
-  "Difficulty Level": "yes"
+  "reasoning": {
+    "Rooms": "The summary mentions guests found rooms to be 'small with dated decor'.",
+    "Staff & Service": "The text explicitly mentions a 'friendly, helpful staff'.",
+    "Location": "The summary highlights a 'great location near Granville Island and downtown Vancouver'.",
+    "Food": "The text states the 'restaurant and bar are widely praised for their excellent food'.",
+    "Building & Facilities": "The summary mentions 'modern amenities like free parking and a hot tub' and that 'furnishings show signs of age'.",
+    "Value for Money": "The text explicitly says the hotel 'provides good value for the price'.",
+    "Bathroom": "The summary mentions rooms, amenities, and parking, but there is no mention of bathrooms, showers, or toilets."
+  },
+  "output": {
+    "Rooms": "yes",
+    "Staff & Service": "yes",
+    "Location": "yes",
+    "Food": "yes",
+    "Building & Facilities": "yes",
+    "Value for Money": "yes",
+    "Bathroom": "no"
+  }
 }
 ```

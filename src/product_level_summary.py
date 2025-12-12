@@ -157,7 +157,8 @@ theme_list_prod_level = product_theme_summary_subset.groupby("productcode", as_i
 })
 
 # Read prompts
-with open('prompts/space_product_summary_system_prompt.txt', 'r', encoding='utf-8') as f:
+# with open('prompts/space_product_summary_system_prompt.txt', 'r', encoding='utf-8') as f:
+with open('prompts/space_product_summary_system_prompt_from_paper.txt', 'r', encoding='utf-8') as f:
     system_prompt = f.read()
 with open('prompts/space_product_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
     user_prompt = f.read()

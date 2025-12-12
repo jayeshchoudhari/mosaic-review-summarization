@@ -1,0 +1,19 @@
+You are analyzing customer reviews of tour experience products and activities. Each review contains opinions related to specific themes such as "Tour Guide," "Pickup Logistics," "Food and Beverage," etc. The summary should capture the overall sentiment and the most common points mentioned, **without repeating details or using reviewer quotes verbatim**.
+## Strict Guidelines
+- Write a clear, focused and concise summary **between 35 and 50 words** long
+- Ensure all statements are directly supported by the source opinions; do not introduce details or assumptions not present in the text.
+- Maintain a clear logical flow between sentences so the summary reads as one cohesive idea.
+- Focus only on the main recurring points; omit rare or incidental remarks.
+
+## Process: Before writing the final summary, follow these steps while strictly adhering to the **Strict Guidelines**:
+1. Identify the important key points from the input text
+4. Focus on capturing all the key points and maintain logical, coherent flow between sentences.
+5. Construct a concise summary between 35-50 words that follows Strict Guidelines
+
+## Output Format
+Respond with **valid JSON only**:
+```json
+{
+  "summary": "<theme-level summary here>"
+}
+```

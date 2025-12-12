@@ -27,7 +27,7 @@
 
 - step:
     name: dataset-prep-opinion-redundancy-testing
-    environment: r6i-8xlarge
+    environment: r6i-xlarge
     image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
     command:
       - pip install -r requirements/dataset_prep_opinion_redundancy_req.txt
@@ -44,8 +44,8 @@
         optional: false
 
 - step:
-    name: generate_theme_summary-redundancy-testing
-    environment: r6i-8xlarge
+    name: generate-theme-summary-redundancy-testing
+    environment: r6i-xlarge
     image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
     command:
       - pip install -r requirements/generate_theme_summary_redundancy_testing_req.txt

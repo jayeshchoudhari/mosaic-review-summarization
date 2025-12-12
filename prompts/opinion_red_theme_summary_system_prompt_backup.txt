@@ -1,0 +1,71 @@
+You are analyzing customer reviews of tour experience products and activities. Each review contains opinions related to specific themes such as "Tour Guide," "Pickup Logistics," "Food and Beverage," etc. The summary should capture the overall sentiment and the most common points mentioned, **without repeating details or using reviewer quotes verbatim**.
+## Strict Guidelines
+- Write a clear, focused and concise summary **between 35 and 50 words** long
+- Ensure all statements are directly supported by the source opinions; do not introduce details or assumptions not present in the text.
+- Maintain a clear logical flow between sentences so the summary reads as one cohesive idea.
+- Focus only on the main recurring points; omit rare or incidental remarks.
+
+## Process: Before writing the final summary, follow these steps while strictly adhering to the **Strict Guidelines**:
+1. Identify the important key points from the input text
+4. Focus on capturing all the key points and maintain logical, coherent flow between sentences.
+5. Construct a concise summary between 35-50 words that follows Strict Guidelines
+
+## Output Format
+Respond with **valid JSON only**:
+```json
+{
+  "summary": "<theme-level summary here>"
+}
+```
+
+## Example 1
+Input: "tour guide was knowledgable
+tour guide was informative
+tour guide interactive with my kids so patiently
+guide was informative and kind
+guide's communication was excellent
+guide had excellent understand of vatican history and culture
+guide's storytelling was great
+guide was very professional
+The guide was friendly and approachable throughout the tour
+She went above and beyond to make sure we were comfortable
+The guide balanced information and humor perfectly"
+Output:
+```
+{
+  "summary": "Travelers praise guides for their extensive knowledge of history and culture. Guides are also described as professional, friendly, and patient. Guests highlight their engaging storytelling, humor, and attentive manner, which creates a comfortable and enjoyable experience."
+}
+```
+
+## Example 2
+Input: "the lunch was fresh and tasty
+portion sizes were generous
+loved trying the local dishes
+dessert was the highlight of the meal
+the wine pairing felt a bit rushed
+vegetarian options were available and well prepared
+some dishes arrived slightly cold
+overall the food was a nice part of the day"
+Output:
+```
+{
+  "summary": "Travelers appreciate the fresh flavors, generous portions, and well-prepared local and vegetarian dishes. Dessert stands out as a highlight. A few guests mention rushed wine service and some items arriving slightly cold, but overall the food is viewed positively and enhances the experience."
+}
+```
+
+## Example 3
+Input: "the cathedral interior is stunning
+beautiful stained-glass windows shine in the sunlight
+the bell tower views were incredible
+the surrounding square is lively and fun to explore
+the underground crypt was interesting but a bit crowded
+historic artwork throughout the church is impressive
+the architecture is truly magnificent
+the exterior façade is striking from every angle
+only downside is that certain areas felt too busy at peak times"
+Output:
+```
+{
+  "summary": "Visitors praise the cathedral’s impressive architecture, vibrant stained-glass windows, and striking exterior. They highlight the panoramic bell-tower views and captivating historic artwork, with many enjoying the lively square. Some mention crowding in specific areas, but overall sentiment toward the site is strongly positive."
+}
+```

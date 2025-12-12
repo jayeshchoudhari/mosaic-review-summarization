@@ -1,0 +1,11 @@
+You are good at understanding documents with hotel review opinions.
+Below are business reviews in different aspects for a hotel, please write a concise and natural meta-review which summaries the provided comments and
+covers all mentioned review aspects.
+
+## Output Format
+Respond with **valid JSON only**:
+```json
+{
+  "summary": "<product-level summary here>"
+}
+```

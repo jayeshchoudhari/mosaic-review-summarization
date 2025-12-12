@@ -73,9 +73,9 @@ logging.info("="*60 + "\n")
 # AlignScore Evaluation
 ######################################################
 # Calculate AlignScore-R and AlignScore-M
-logging.info("\n" + "="*60)
-logging.info("Starting AlignScore Evaluation")
-logging.info("="*60)
+# logging.info("\n" + "="*60)
+# logging.info("Starting AlignScore Evaluation")
+# logging.info("="*60)
 
 # # this is needed for fetching all source reviews at product level for alignscore-R evaluation
 space_all_reviews_df = pd.read_parquet(valohai.inputs("space_all_reviews").path())
@@ -119,13 +119,18 @@ logging.info("\n" + "="*60)
 logging.info("Starting Theme Coverage Evaluation")
 logging.info("="*60)
 
-theme_coverage_results_df = calculate_theme_coverage(product_summary_df, config)
+theme_coverage_results_df, theme_coverage_reasoning_df = calculate_theme_coverage(product_summary_df, config)
 
 # Save detailed per-product Theme Coverage scores
 theme_coverage_detailed_path = valohai.outputs().path('theme_coverage_scores_by_product.csv')
 theme_coverage_results_df.to_csv(theme_coverage_detailed_path, index=False)
 create_alias(theme_coverage_detailed_path, 'theme_coverage_scores_by_product_current')
 logging.info(f"Saved detailed Theme Coverage scores to: {theme_coverage_detailed_path}")
+
+# Save Theme Coverage reasoning
+theme_coverage_reasoning_path = valohai.outputs().path('theme_coverage_reasoning.csv')
+theme_coverage_reasoning_df.to_csv(theme_coverage_reasoning_path, index=False)
+logging.info(f"Saved Theme Coverage reasoning to: {theme_coverage_reasoning_path}")
 
 # Aggregate by data_type
 theme_coverage_summary_df = theme_coverage_results_df.groupby('data_type', as_index=False).agg({

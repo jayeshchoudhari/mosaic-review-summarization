@@ -15,16 +15,18 @@ class ThemeCoverageLLMEvaluator:
     Compares original themes with LLM-detected themes to calculate F1, Precision, and Recall.
     """
 
-    def __init__(self, model: str = "gpt-4o-mini", max_retries: int = 3):
+    def __init__(self, model: str = "gpt-4o-mini", max_retries: int = 3, reasoning_max_retries: int = 2):
         """
         Initializes the ThemeCoverageLLMEvaluator.
 
         Args:
             model (str): LLM model to use for theme coverage evaluation.
             max_retries (int): Maximum number of retries for JSON parsing failures.
+            reasoning_max_retries (int): Maximum number of retries specifically for reasoning extraction.
         """
         self.model = model
         self.max_retries = max_retries
+        self.reasoning_max_retries = reasoning_max_retries
         self.logger = logging.getLogger(__name__)
         self.logger.info(f"ThemeCoverageLLMEvaluator initialized with model: {model}")
         
@@ -44,18 +46,21 @@ class ThemeCoverageLLMEvaluator:
             self.system_prompt = None
             self.user_prompt_template = None
 
-    def _call_llm_with_retry(self, system_prompt: str, user_prompt: str) -> Optional[str]:
+    def _call_llm_with_retry(self, system_prompt: str, user_prompt: str, check_reasoning: bool = False) -> Optional[str]:
         """
         Call LLM with retry mechanism for JSON parsing failures.
         
         Args:
             system_prompt (str): System prompt for the LLM.
             user_prompt (str): User prompt for the LLM.
+            check_reasoning (bool): If True, retry if 'reasoning' key is missing or empty.
             
         Returns:
             Optional[str]: LLM response or None if all retries failed.
         """
-        for attempt in range(self.max_retries):
+        max_attempts = self.reasoning_max_retries if check_reasoning else self.max_retries
+        
+        for attempt in range(max_attempts):
             try:
                 # Use json_object response format instead of json_schema with strict mode
                 response_format = {"type": "json_object"}
@@ -78,11 +83,36 @@ class ThemeCoverageLLMEvaluator:
                 # Parse and validate JSON
                 try:
                     parsed_json = json.loads(output)
+                    
+                    # If check_reasoning is True, validate that 'reasoning' and 'output' keys exist
+                    if check_reasoning:
+                        if 'reasoning' not in parsed_json or not parsed_json['reasoning']:
+                            self.logger.warning(f"'reasoning' key missing or empty on attempt {attempt + 1}")
+                            if attempt < max_attempts - 1:
+                                wait_time = 2 ** attempt
+                                self.logger.info(f"Retrying in {wait_time} seconds...")
+                                time.sleep(wait_time)
+                                continue
+                            else:
+                                self.logger.error("All retries failed: 'reasoning' key missing or empty")
+                                return None
+                        
+                        if 'output' not in parsed_json or not parsed_json['output']:
+                            self.logger.warning(f"'output' key missing or empty on attempt {attempt + 1}")
+                            if attempt < max_attempts - 1:
+                                wait_time = 2 ** attempt
+                                self.logger.info(f"Retrying in {wait_time} seconds...")
+                                time.sleep(wait_time)
+                                continue
+                            else:
+                                self.logger.error("All retries failed: 'output' key missing or empty")
+                                return None
+                    
                     self.logger.debug(f"LLM response parsed successfully on attempt {attempt + 1}")
                     return output
                 except json.JSONDecodeError as e:
                     self.logger.warning(f"JSON parsing failed on attempt {attempt + 1}: {e}")
-                    if attempt < self.max_retries - 1:
+                    if attempt < max_attempts - 1:
                         # Exponential backoff
                         wait_time = 2 ** attempt
                         self.logger.info(f"Retrying in {wait_time} seconds...")
@@ -94,7 +124,7 @@ class ThemeCoverageLLMEvaluator:
                         
             except Exception as e:
                 self.logger.error(f"LLM call failed on attempt {attempt + 1}: {e}")
-                if attempt < self.max_retries - 1:
+                if attempt < max_attempts - 1:
                     wait_time = 2 ** attempt
                     time.sleep(wait_time)
                     continue
@@ -139,7 +169,7 @@ class ThemeCoverageLLMEvaluator:
         
         return True
 
-    def evaluate_single(self, product_summary: str, original_themes: List[str], theme_summaries: Dict[str, str] = None) -> Dict[str, Any]:
+    def evaluate_single(self, product_summary: str, original_themes: List[str], theme_summaries: Dict[str, str] = None) -> tuple[Dict[str, Any], Dict[str, Any]]:
         """
         Evaluate theme coverage using LLM and calculate F1, Precision, Recall.
 
@@ -149,16 +179,25 @@ class ThemeCoverageLLMEvaluator:
             theme_summaries (Dict[str, str]): Dictionary mapping theme names to their summaries.
 
         Returns:
-            Dict[str, Any]: Dictionary containing F1, Precision, and Recall scores.
+            tuple: (metrics_dict, reasoning_dict) where:
+                - metrics_dict contains F1, Precision, and Recall scores
+                - reasoning_dict contains yes_themes, no_themes, and reasoning
         """
         try:
+            # Default empty reasoning dict
+            empty_reasoning = {
+                "yes_themes": "[]",
+                "no_themes": "[]",
+                "reasoning": "{}"
+            }
+            
             if not product_summary or not original_themes:
                 self.logger.warning("Empty product summary or theme list")
                 return {
                     "theme_coverage_f1": None,
                     "theme_coverage_precision": None,
                     "theme_coverage_recall": None
-                }
+                }, empty_reasoning
 
             # Load prompts if not already loaded
             if not hasattr(self, 'system_prompt') or not self.system_prompt:
@@ -170,7 +209,7 @@ class ThemeCoverageLLMEvaluator:
                     "theme_coverage_f1": None,
                     "theme_coverage_precision": None,
                     "theme_coverage_recall": None
-                }
+                }, empty_reasoning
 
             # Construct theme_summary_dict as JSON string
             if theme_summaries is None:
@@ -187,38 +226,59 @@ class ThemeCoverageLLMEvaluator:
                 themes_list=original_themes
             )
 
-            # Call LLM with retry mechanism
-            llm_output = self._call_llm_with_retry(self.system_prompt, user_prompt)
+            # Call LLM with retry mechanism (check for reasoning)
+            llm_output = self._call_llm_with_retry(self.system_prompt, user_prompt, check_reasoning=True)
             if not llm_output:
                 self.logger.error("Failed to get valid LLM response after all retries")
                 return {
                     "theme_coverage_f1": None,
                     "theme_coverage_precision": None,
                     "theme_coverage_recall": None
-                }
+                }, empty_reasoning
 
             # Parse LLM response
             try:
-                response_dict = json.loads(llm_output)
+                full_response = json.loads(llm_output)
             except json.JSONDecodeError as e:
                 self.logger.error(f"Failed to parse LLM response as JSON: {e}")
                 return {
                     "theme_coverage_f1": None,
                     "theme_coverage_precision": None,
                     "theme_coverage_recall": None
-                }
+                }, empty_reasoning
+            
+            # Extract reasoning and output sections
+            reasoning_dict = full_response.get('reasoning', {})
+            output_dict = full_response.get('output', {})
+            
+            if not output_dict:
+                self.logger.error("LLM response missing 'output' section")
+                return {
+                    "theme_coverage_f1": None,
+                    "theme_coverage_precision": None,
+                    "theme_coverage_recall": None
+                }, empty_reasoning
 
-            # Validate response
-            if not self._validate_llm_response(response_dict, original_themes):
+            # Validate response (only validate the output section)
+            if not self._validate_llm_response(output_dict, original_themes):
                 self.logger.error("LLM response validation failed")
                 return {
                     "theme_coverage_f1": None,
                     "theme_coverage_precision": None,
                     "theme_coverage_recall": None
-                }
+                }, empty_reasoning
 
             # Get predicted themes (themes marked as "yes")
-            predicted_themes = [theme for theme, value in response_dict.items() if value.lower() == "yes"]
+            predicted_themes = [theme for theme, value in output_dict.items() if value.lower() == "yes"]
+            
+            # Get yes_themes and no_themes lists
+            yes_themes = [theme for theme, value in output_dict.items() if value.lower() == "yes"]
+            no_themes = [theme for theme, value in output_dict.items() if value.lower() == "no"]
+            
+            # Convert to JSON strings for CSV storage
+            yes_themes_json = json.dumps(yes_themes)
+            no_themes_json = json.dumps(no_themes)
+            reasoning_json = json.dumps(reasoning_dict, indent=2)  # Indented for readability
 
             # Convert to sets for comparison
             true_set = set(original_themes)
@@ -236,11 +296,19 @@ class ThemeCoverageLLMEvaluator:
 
             self.logger.info(f"Theme coverage metrics - F1: {f1:.3f}, Precision: {precision:.3f}, Recall: {recall:.3f}")
 
-            return {
+            metrics_dict = {
                 "theme_coverage_f1": float(f1),
                 "theme_coverage_precision": float(precision),
                 "theme_coverage_recall": float(recall)
             }
+            
+            reasoning_result = {
+                "yes_themes": yes_themes_json,
+                "no_themes": no_themes_json,
+                "reasoning": reasoning_json
+            }
+            
+            return metrics_dict, reasoning_result
 
         except Exception as e:
             self.logger.error(f"Error calculating theme coverage LLM metrics: {e}")
@@ -248,7 +316,7 @@ class ThemeCoverageLLMEvaluator:
                 "theme_coverage_f1": None,
                 "theme_coverage_precision": None,
                 "theme_coverage_recall": None
-            }
+            }, empty_reasoning
 
 
 def calculate_theme_coverage(product_summary_df, config):
@@ -262,9 +330,11 @@ def calculate_theme_coverage(product_summary_df, config):
         config (dict): Configuration dictionary with theme_coverage_eval_model
     
     Returns:
-        pd.DataFrame: DataFrame with columns:
-                     productcode, data_type, theme_coverage_f1, 
-                     theme_coverage_precision, theme_coverage_recall
+        tuple: (metrics_df, reasoning_df) where:
+            - metrics_df: DataFrame with columns (productcode, data_type, theme_coverage_f1, 
+                         theme_coverage_precision, theme_coverage_recall)
+            - reasoning_df: DataFrame with columns (productcode, data_type, product_summary,
+                           theme_summary_with_theme_names, yes_themes, no_themes, reasoning)
     """
     
     print(f"\n{'='*60}")
@@ -273,9 +343,10 @@ def calculate_theme_coverage(product_summary_df, config):
     
     # Initialize evaluator
     model_name = config.get("theme_coverage_eval_model", "gpt-4o-mini")
-    evaluator = ThemeCoverageLLMEvaluator(model=model_name, max_retries=3)
+    evaluator = ThemeCoverageLLMEvaluator(model=model_name, max_retries=3, reasoning_max_retries=2)
     
-    results = []
+    metrics_results = []
+    reasoning_results = []
     
     for idx, row in product_summary_df.iterrows():
         productcode = row['productcode']
@@ -291,12 +362,21 @@ def calculate_theme_coverage(product_summary_df, config):
         # Handle None/null values
         if pd.isna(product_summary) or product_summary is None:
             print(f"⚠️  WARNING: Product {productcode} has no product_summary, skipping theme coverage")
-            results.append({
+            metrics_results.append({
                 'productcode': productcode,
                 'data_type': data_type,
                 'theme_coverage_f1': None,
                 'theme_coverage_precision': None,
                 'theme_coverage_recall': None
+            })
+            reasoning_results.append({
+                'productcode': productcode,
+                'data_type': data_type,
+                'product_summary': None,
+                'theme_summary_with_theme_names': theme_summary_with_theme_names,
+                'yes_themes': "[]",
+                'no_themes': "[]",
+                'reasoning': "{}"
             })
             continue
         # Check if themes are missing or empty
@@ -308,12 +388,21 @@ def calculate_theme_coverage(product_summary_df, config):
         
         if is_empty:
             print(f"⚠️  WARNING: Product {productcode} has no themes, skipping theme coverage")
-            results.append({
+            metrics_results.append({
                 'productcode': productcode,
                 'data_type': data_type,
                 'theme_coverage_f1': None,
                 'theme_coverage_precision': None,
                 'theme_coverage_recall': None
+            })
+            reasoning_results.append({
+                'productcode': productcode,
+                'data_type': data_type,
+                'product_summary': product_summary,
+                'theme_summary_with_theme_names': theme_summary_with_theme_names,
+                'yes_themes': "[]",
+                'no_themes': "[]",
+                'reasoning': "{}"
             })
             continue
         
@@ -332,13 +421,13 @@ def calculate_theme_coverage(product_summary_df, config):
                 theme_summaries_dict = {}
         
         # Evaluate theme coverage
-        metrics = evaluator.evaluate_single(
+        metrics, reasoning = evaluator.evaluate_single(
             product_summary=product_summary,
             original_themes=original_themes,
             theme_summaries=theme_summaries_dict
         )
         
-        results.append({
+        metrics_results.append({
             'productcode': productcode,
             'data_type': data_type,
             'theme_coverage_f1': metrics['theme_coverage_f1'],
@@ -346,21 +435,32 @@ def calculate_theme_coverage(product_summary_df, config):
             'theme_coverage_recall': metrics['theme_coverage_recall']
         })
         
+        reasoning_results.append({
+            'productcode': productcode,
+            'data_type': data_type,
+            'product_summary': product_summary,
+            'theme_summary_with_theme_names': theme_summary_with_theme_names,
+            'yes_themes': reasoning['yes_themes'],
+            'no_themes': reasoning['no_themes'],
+            'reasoning': reasoning['reasoning']
+        })
+        
         # Print progress every 10 products
         if (idx + 1) % 10 == 0:
             print(f"   Processed {idx + 1}/{len(product_summary_df)} products...")
     
-    results_df = pd.DataFrame(results)
+    metrics_df = pd.DataFrame(metrics_results)
+    reasoning_df = pd.DataFrame(reasoning_results)
     
     print(f"\n📊 Theme Coverage Calculation Complete:")
-    print(f"   Total products evaluated: {len(results_df)}")
+    print(f"   Total products evaluated: {len(metrics_df)}")
     
     # Calculate averages only for non-null values
-    valid_results = results_df.dropna(subset=['theme_coverage_f1'])
+    valid_results = metrics_df.dropna(subset=['theme_coverage_f1'])
     if len(valid_results) > 0:
         print(f"   Average Theme Coverage F1: {valid_results['theme_coverage_f1'].mean():.4f}")
         print(f"   Average Theme Coverage Precision: {valid_results['theme_coverage_precision'].mean():.4f}")
         print(f"   Average Theme Coverage Recall: {valid_results['theme_coverage_recall'].mean():.4f}")
     
-    return results_df
+    return metrics_df, reasoning_df
 
