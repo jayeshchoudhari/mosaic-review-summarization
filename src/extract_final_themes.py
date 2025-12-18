@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from utils import create_alias
 from utils.auth import init_secrets
 from utils import get_config
-from utils.project_utils import calculate_openai_cost, openai_model
+from utils.project_utils import calculate_openai_cost, llm_model_call_with_schema
 
 # Initialize secrets
 init_secrets()
@@ -21,7 +21,11 @@ config = get_config()
 max_cost = config["max_daily_cost"]
 
 # Threading settings for step 1 (review processing only)
-MAX_WORKERS = 400  # Controls both review processing and indirectly limits API calls
+# Reduce workers for TogetherAI to avoid rate limits and server overload
+if config['system_prompt_provider'] == 'togetherai':
+    MAX_WORKERS = 100  # Conservative for TogetherAI to prevent rate limiting
+else:
+    MAX_WORKERS = 400  # OpenAI can handle higher concurrency
 
 # Setup logger
 logging.basicConfig(
@@ -92,11 +96,11 @@ def merge_filtered_outputs(output):
     return consolidated_model_output
 
 # Step 1 specific functions (converted to synchronous)
-def process_review_iteration(review_text, iteration, system_prompt, user_prompt, model):
+def process_review_iteration(review_text, iteration, system_prompt, user_prompt, model, provider):
     """
-    Process a single iteration of review analysis using OpenAI model.
+    Process a single iteration of review analysis using LLM model.
     
-    This function takes a review text and processes it through the OpenAI model to extract
+    This function takes a review text and processes it through the LLM model to extract
     category-based themes and opinions. It handles JSON parsing and extracts non-null categories.
     
     Args:
@@ -104,7 +108,8 @@ def process_review_iteration(review_text, iteration, system_prompt, user_prompt,
         iteration (int): The iteration number (for tracking and logging)
         system_prompt (str): The system prompt to guide the model's behavior
         user_prompt (str): The user prompt template (will be formatted with review_text)
-        model (str): The OpenAI model name to use
+        model (str): The model name to use
+        provider (str): The provider to use ('openai' or 'togetherai')
         
     Returns:
         dict: Dictionary containing:
@@ -119,12 +124,21 @@ def process_review_iteration(review_text, iteration, system_prompt, user_prompt,
     """
     user_prompt_updated = user_prompt.format(review_text=review_text)
 
-    model_response, output, token_usage_this_call = openai_model(
-        system_prompt, user_prompt_updated, model, stage='initial_model_run', call_step="step 1"
-    )
+    try:
+        model_response, output, token_usage_this_call = llm_model_call_with_schema(
+            system_prompt, user_prompt_updated, model, provider, stage='initial_model_run', call_step="step 1"
+        )
+    except Exception as e:
+        import traceback
+        logger.error(f"LLM call failed in iteration {iteration}: {type(e).__name__}: {e}")
+        logger.error(f"Call parameters: model={model}, provider={provider}")
+        logger.error(f"Full traceback:\n{traceback.format_exc()}")
+        raise
 
     try:
+        # print("output: ", output)
         review_data_json = json.loads(output)
+        # print("review_data_json: ", review_data_json)
     except json.JSONDecodeError:
         raise ValueError(f"Invalid JSON response in iteration {iteration}: {output}")
 
@@ -140,7 +154,7 @@ def process_review_iteration(review_text, iteration, system_prompt, user_prompt,
     }
 
 def process_review_multiple_iterations_parallel(
-    review_text, num_iterations, system_prompt_list, user_prompt, model_list, shuffle=False, use_first_model_only=True    
+    review_text, num_iterations, system_prompt_list, user_prompt, model_list, provider, shuffle=False, use_first_model_only=True    
 ):
     """
     Process a single review through multiple iterations in parallel to improve extraction accuracy.
@@ -189,7 +203,7 @@ def process_review_multiple_iterations_parallel(
         for i in range(num_iterations):
             future = executor.submit(
                 process_review_iteration,
-                review_text, i + 1, prompts_for_runs[i], user_prompt, models_for_runs[i]
+                review_text, i + 1, prompts_for_runs[i], user_prompt, models_for_runs[i], provider
             )
             futures.append(future)
         
@@ -209,7 +223,9 @@ def process_review_multiple_iterations_parallel(
                 
                 successful_iterations += 1  # Count successful completion
             except Exception as e:
-                logger.error(f"Iteration failed: {e}")
+                import traceback
+                logger.error(f"Iteration {result.get('iteration', 'unknown') if isinstance(result, dict) else 'unknown'} failed: {type(e).__name__}: {e}")
+                logger.error(f"Full traceback:\n{traceback.format_exc()}")
                 continue
 
     return all_outputs, review_categories_all_iter, total_tokens_for_review_initial_runs, successful_iterations
@@ -261,9 +277,10 @@ def process_single_review_step1(reviewid, reqd_df_subset, system_prompt_list, us
         logger.info(f"Review {reviewid}: {word_count} words, using {dynamic_iterations} iterations")
         
         # Process review iterations (already synchronous)
+        provider = config['system_prompt_provider']
         raw_model_output_all_iter, review_categories_all_iter, initial_run_tokens, successful_iterations = process_review_multiple_iterations_parallel(
             review_text, dynamic_iterations, system_prompt_list, user_prompt,
-            model_list=system_prompt_model_list, shuffle=shuffle, use_first_model_only=use_first_model_only
+            model_list=system_prompt_model_list, provider=provider, shuffle=shuffle, use_first_model_only=use_first_model_only
         )
         
         consolidated_model_output = merge_filtered_outputs(raw_model_output_all_iter)
@@ -499,9 +516,14 @@ if __name__ == "__main__":
         print(f"Shape of step 1 output DataFrame: {step1_df.shape}")
 
         # Save step 1 results (input for step 2)
-        step1_save_path = valohai.outputs().path('step1_review_outputs.parquet')
+        # Add model name to filename for differentiation (use first model from list)
+        # Extract model name after provider prefix (e.g., "meta-llama/Model-Name" -> "Model_Name")
+        full_model_name = config['system_prompt_model_list'][0]
+        model_name_only = full_model_name.split('/')[-1] if '/' in full_model_name else full_model_name
+        model_name_safe = model_name_only.replace('-', '_')
+        step1_save_path = valohai.outputs().path(f'step1_review_outputs_{model_name_safe}.parquet')
         step1_df.to_parquet(step1_save_path, index=False)
-        create_alias(step1_save_path, 'step1_review_outputs_current')
+        create_alias(step1_save_path, f'step1_review_outputs_{model_name_safe}_current')
     else:
         print("No successful reviews to save!")
 

@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from utils import create_alias
 from utils.auth import init_secrets
 from utils import get_config
-from utils.project_utils import calculate_openai_cost, openai_model
+from utils.project_utils import calculate_openai_cost, llm_model_call_with_schema
 
 # Initialize secrets
 init_secrets()
@@ -20,7 +20,11 @@ logging.info(f">>> Execution is running with the following environment variables
 config = get_config()
 
 # Threading settings for step 2 (validation only)
-MAX_WORKERS = 400  # More conservative for validation tasks to avoid resource exhaustion
+# Reduce workers for TogetherAI to avoid rate limits and server overload
+if config['validate_prompt_provider'] == 'togetherai':
+    MAX_WORKERS = 100  # Conservative for TogetherAI to prevent rate limiting
+else:
+    MAX_WORKERS = 400  # OpenAI can handle higher concurrency
 
 # Setup logger
 logging.basicConfig(
@@ -140,7 +144,7 @@ def format_model_reasoning_dict(model_reasoning_dict):
     return "\n\n".join(formatted)
 
 # Step 2 specific functions (converted to synchronous)
-def binary_validation_check(flat_item, category_definition_dict, review_text, validate_user_prompt, validate_system_prompt, model):
+def binary_validation_check(flat_item, category_definition_dict, review_text, validate_user_prompt, validate_system_prompt, model, provider):
     """
     Perform binary validation check for a single category-content pair.
     
@@ -154,7 +158,8 @@ def binary_validation_check(flat_item, category_definition_dict, review_text, va
         review_text (str): Original review text being analyzed
         validate_user_prompt (str): Template for validation user prompt with placeholders
         validate_system_prompt (str): System prompt for validation task
-        model (str): OpenAI model name to use for validation
+        model (str): Model name to use for validation
+        provider (str): Provider to use ('openai' or 'togetherai')
     
     Returns:
         tuple: (is_valid: bool, reasoning: str, token_usage: dict)
@@ -169,16 +174,17 @@ def binary_validation_check(flat_item, category_definition_dict, review_text, va
             review=review_text,
             model_output=value
         )
-        _, output, token_usage_this_call = openai_model(
+        _, output, token_usage_this_call = llm_model_call_with_schema(
             system_prompt=validate_system_prompt,
             user_prompt=prompt,
             model=model,
+            provider=provider,
             stage='validation',
             call_step="step 2"
         )
         return output.strip().lower().startswith("yes"), output, token_usage_this_call
 
-def process_single_validation_task(validation_item, category_definition_dict, validate_user_prompt, validate_system_prompt, validate_prompt_model):
+def process_single_validation_task(validation_item, category_definition_dict, validate_user_prompt, validate_system_prompt, validate_prompt_model, provider):
     """
     Process a single validation task for one category-content pair.
     
@@ -216,7 +222,8 @@ def process_single_validation_task(validation_item, category_definition_dict, va
             review_text=review_text,
             validate_user_prompt=validate_user_prompt,
             validate_system_prompt=validate_system_prompt,
-            model=validate_prompt_model
+            model=validate_prompt_model,
+            provider=provider
         )
         
         return {
@@ -294,11 +301,12 @@ def process_single_review_validation(review_data, category_definition_dict, vali
         if len(validation_tasks) > 0:
             with ThreadPoolExecutor(max_workers=min(len(validation_tasks), 20)) as executor:  # Limit per-review parallelism
                 futures = {}
+                provider = config['validate_prompt_provider']
                 for validation_item in validation_tasks:
                     future = executor.submit(
                         process_single_validation_task,
                         validation_item, category_definition_dict, validate_user_prompt,
-                        validate_system_prompt, validate_prompt_model
+                        validate_system_prompt, validate_prompt_model, provider
                     )
                     futures[future] = validation_item
                 
@@ -528,9 +536,14 @@ if __name__ == "__main__":
     final_df = pd.DataFrame(final_results)
     
     # Save final results
-    final_save_path = valohai.outputs().path('llm_prompt_output_step2.parquet')
+    # Add model name to filename for differentiation
+    # Extract model name after provider prefix (e.g., "meta-llama/Model-Name" -> "Model_Name")
+    full_model_name = config['validate_prompt_model']
+    model_name_only = full_model_name.split('/')[-1] if '/' in full_model_name else full_model_name
+    model_name_safe = model_name_only.replace('-', '_')
+    final_save_path = valohai.outputs().path(f'llm_prompt_output_step2_{model_name_safe}.parquet')
     final_df.to_parquet(final_save_path, index=False)
-    create_alias(final_save_path, 'llm_prompt_output_step2_current')
+    create_alias(final_save_path, f'llm_prompt_output_step2_{model_name_safe}_current')
 
     # Save token summary for step 2
     token_summary_data = [{"call_type": "step 2", **overall_step_2_summary}]

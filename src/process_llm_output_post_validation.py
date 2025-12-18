@@ -5,6 +5,7 @@ import pandas as pd
 import json
 from utils.auth import init_secrets
 from utils import create_alias
+from utils.push.vh_utils import get_config
 
 # Initialize secrets
 init_secrets()
@@ -149,18 +150,26 @@ def process_step2_data():
 
 if __name__ == "__main__":
     try:
+        # Load config
+        config = get_config()
+        
         # Process the data
         processed_data = process_step2_data()
         
         if len(processed_data) > 0:
             # Save processed data
-            output_path = valohai.outputs().path('theme_extraction_output.parquet')
+            # Add model name to filename for differentiation (use extraction model from step 1)
+            # Extract model name after provider prefix (e.g., "meta-llama/Model-Name" -> "Model_Name")
+            full_model_name = config['system_prompt_model_list'][0]
+            model_name_only = full_model_name.split('/')[-1] if '/' in full_model_name else full_model_name
+            model_name_safe = model_name_only.replace('-', '_')
+            output_path = valohai.outputs().path(f'theme_extraction_output_{model_name_safe}.parquet')
             processed_data.to_parquet(output_path, index=False)
             logger.info(f"Processed data saved to: {output_path}")
             
             # Create alias for downstream steps
-            create_alias(output_path, 'theme_extraction_output_current')
-            logger.info("Created alias: processed_theme_data_current")
+            create_alias(output_path, f'theme_extraction_output_{model_name_safe}_current')
+            logger.info(f"Created alias: theme_extraction_output_{model_name_safe}_current")
             
             logger.info(f"Processing complete! Extracted {len(processed_data)} theme entries from step2 data.")
         else:

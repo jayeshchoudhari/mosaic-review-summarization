@@ -80,8 +80,22 @@ def _get_openai_client():
             raise ImportError("OpenAI package is required for model functions. Install with: pip install openai")
     return _openai_client
 
-def openai_model(system_prompt, user_prompt, model, stage, call_step):
-    """OpenAI model call with retry logic, lazy loading, and Pydantic schema validation"""
+def llm_model_call_with_schema(system_prompt, user_prompt, model, provider, stage, call_step):
+    """
+    LLM model call with retry logic and schema validation support.
+    Supports both OpenAI (with Pydantic schema) and TogetherAI (with json_object).
+    
+    Args:
+        system_prompt (str): System prompt for the model
+        user_prompt (str): User prompt for the model
+        model (str): Model name to use
+        provider (str): Provider to use - "openai" or "togetherai"
+        stage (str): Stage of processing - 'initial_model_run' or 'validation'
+        call_step (str): Description of the call step for logging
+        
+    Returns:
+        tuple: (response, output_text, token_usage_dict)
+    """
     # Import retry decorators only when needed
     try:
         from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
@@ -94,17 +108,28 @@ def openai_model(system_prompt, user_prompt, model, stage, call_step):
         wait=wait_exponential(multiplier=1, min=2, max=5),
         retry=retry_if_exception_type((Exception,))
     )
-    def _make_openai_call():
-        client = _get_openai_client()
-        # Use strict JSON schema validation for initial model runs
-        response_format = {
-            "type": "json_schema",
-            "json_schema": {
-                "name": "review_analysis",
-                "schema": ReviewAnalysis.model_json_schema_for_openai(),
-                "strict": True # If you set "strict": True, OpenAI will retry until the output conforms.
-            }
-        } if stage == 'initial_model_run' else None
+    def _make_llm_call():
+        # Initialize client based on provider
+        if provider == "togetherai":
+            from together import Together
+            import os
+            client = Together(api_key=os.environ.get("TOGETHER_API_KEY"))
+            # print(f"Using TogetherAI client with model: {model}")
+            
+            # TogetherAI only supports json_object, not json_schema
+            response_format = {"type": "json_object"} if stage == 'initial_model_run' else None
+        else:  # openai
+            client = _get_openai_client()
+            
+            # OpenAI supports strict JSON schema validation
+            response_format = {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "review_analysis",
+                    "schema": ReviewAnalysis.model_json_schema_for_openai(),
+                    "strict": True
+                }
+            } if stage == 'initial_model_run' else None
         
         try:
             response = client.chat.completions.create(
@@ -112,13 +137,15 @@ def openai_model(system_prompt, user_prompt, model, stage, call_step):
                 response_format=response_format,
                 messages=[
                     {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}],
+                    {"role": "user", "content": user_prompt}
+                ],
                 temperature=0.0,
                 presence_penalty=0.0,
                 frequency_penalty=0.0,
-                logprobs=False,
-                timeout=30  # Built-in timeout
+                logprobs=False
+                # max_tokens=500
             )
+            # print("response: ", response)
             
             current_call_tokens = {
                 "input_tokens": response.usage.prompt_tokens,
@@ -128,20 +155,25 @@ def openai_model(system_prompt, user_prompt, model, stage, call_step):
                 "cached_tokens": 0
             }
             
-            try:
-                if hasattr(response.usage, "prompt_tokens_details") and hasattr(response.usage.prompt_tokens_details, "cached_tokens"):
-                    current_call_tokens["cached_tokens"] = response.usage.prompt_tokens_details.cached_tokens
-            except AttributeError:
-                pass
+            # Cached tokens only available for OpenAI
+            if provider == "openai":
+                try:
+                    if hasattr(response.usage, "prompt_tokens_details") and hasattr(response.usage.prompt_tokens_details, "cached_tokens"):
+                        current_call_tokens["cached_tokens"] = response.usage.prompt_tokens_details.cached_tokens
+                except AttributeError:
+                    pass
             
             return response, response.choices[0].message.content.strip(), current_call_tokens
             
         except Exception as e:
-            logging.error(f"OpenAI API call failed: {e}")
+            import traceback
+            logging.error(f"{provider.upper()} API call failed: {type(e).__name__}: {e}")
+            logging.error(f"API call parameters: model={model}, provider={provider}, stage={stage}")
+            logging.error(f"Full traceback:\n{traceback.format_exc()}")
             raise
     
     # Call the inner function to execute the API call
-    return _make_openai_call()
+    return _make_llm_call()
 
 def llm_model_call(system_prompt, user_prompt, model, provider="openai"):
     """

@@ -95,7 +95,8 @@
       - python src/llm_output_validation.py {parameters}
     inputs:
       - name: step1_output
-        default: datum://step1_review_outputs_current
+        # default: datum://step1_review_outputs_current
+        default: datum://step1_review_outputs_meta_llama_3.1_70b_instruct_turbo_current
         optional: false
 
 - step:
@@ -107,7 +108,8 @@
       - python src/process_llm_output_post_validation.py {parameters}
     inputs:
       - name: step2_output
-        default: datum://llm_prompt_output_step2_current
+        # default: datum://llm_prompt_output_step2_current
+        default: datum://llm_prompt_output_step2_meta_llama_3.1_70b_instruct_turbo_current
         optional: false
 
 ########################################################
@@ -122,7 +124,7 @@
       - python src/opinion_clustering.py {parameters}
     inputs:
       - name: theme_extraction_output
-        default: datum://theme_extraction_output_current
+        default: datum://theme_extraction_output_current # this is gpt 4.1 model output
         optional: false
 
 - step:
@@ -210,10 +212,12 @@
       ### Define the data dependencies between steps
       
       # extract-final-themes > validate-llm-output
-      - [prompting-llm-for-extracting-final-themes.output.step1_review_outputs.parquet, llm-output-validation.input.step1_output]
+      # - [prompting-llm-for-extracting-final-themes.output.step1_review_outputs.parquet, llm-output-validation.input.step1_output]
+      - [prompting-llm-for-extracting-final-themes.output.step1_review_outputs_Meta_Llama_3.1_70B_Instruct_Turbo.parquet, llm-output-validation.input.step1_output]
       
       # validate-llm-output > process-validated-output
-      - [llm-output-validation.output.llm_prompt_output_step2.parquet, process-llm-output-post-validation.input.step2_output]
+      # - [llm-output-validation.output.llm_prompt_output_step2.parquet, process-llm-output-post-validation.input.step2_output]
+      - [llm-output-validation.output.llm_prompt_output_step2_Meta_Llama_3.1_70B_Instruct_Turbo.parquet, process-llm-output-post-validation.input.step2_output]
 
 #----------------------------------------------------
 #------- [PIPELINE] Review Summary Pipeline ---------
