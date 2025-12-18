@@ -231,7 +231,7 @@ def calculate_geval(product_summary_df: pd.DataFrame, space_all_reviews_df: pd.D
     print(f"✅ Evaluating {len(merged_df)} products")
     
     # Initialize evaluator
-    model_name = config.get("geval_model", "gpt-4o-mini")
+    model_name = config["geval_model"]
     evaluator = GEvalEvaluator(model=model_name, max_retries=3)
     
     results = []

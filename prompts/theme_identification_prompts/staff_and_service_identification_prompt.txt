@@ -1,0 +1,7 @@
+You are good at understanding documents with hotel review opinions.
+Below is a business review for a hotel, please extract fragments that are related to Service of the hotel.
+
+Definition of Staff & Service:
+Captures feedback on hotel personnel, focusing on their attitude and competence. This includes traits like friendliness, helpfulness, professionalism, and attentiveness. It covers all departments: front desk, check-in/out, concierge, valet, bellhop, and housekeeping. This theme also includes the speed and politeness of room service. Excludes: Feedback on the quality or taste of room service food (which belongs to the food theme) and the quality/result of the cleaning (which belongs to cleanliness).
+
+Final extracted fragments (follow the format above in different lines and if no resulted fragments just output "No related fragments")

@@ -2,7 +2,7 @@ import valohai
 import pandas as pd
 import logging
 from utils import create_alias
-from evaluators import calculate_rouge_f1, calculate_alignscore, calculate_theme_coverage, calculate_geval
+from evaluators import calculate_rouge_f1, calculate_alignscore, calculate_theme_coverage, calculate_geval, calculate_theme_coverage_from_paper
 import nltk
 nltk.download('punkt_tab')
 from utils.push.vh_utils import get_config
@@ -119,7 +119,13 @@ logging.info("\n" + "="*60)
 logging.info("Starting Theme Coverage Evaluation")
 logging.info("="*60)
 
-theme_coverage_results_df, theme_coverage_reasoning_df = calculate_theme_coverage(product_summary_df, config)
+# Choose evaluation method based on config
+if config['top_6_theme_as_per_space_dataset']:
+    logging.info("Using paper-based theme identification method (6 separate LLM calls)")
+    theme_coverage_results_df, theme_coverage_reasoning_df = calculate_theme_coverage_from_paper(product_summary_df, config)
+else:
+    logging.info("Using LLM-as-judge method (single LLM call)")
+    theme_coverage_results_df, theme_coverage_reasoning_df = calculate_theme_coverage(product_summary_df, config)
 
 # Save detailed per-product Theme Coverage scores
 theme_coverage_detailed_path = valohai.outputs().path('theme_coverage_scores_by_product.csv')
@@ -127,7 +133,7 @@ theme_coverage_results_df.to_csv(theme_coverage_detailed_path, index=False)
 create_alias(theme_coverage_detailed_path, 'theme_coverage_scores_by_product_current')
 logging.info(f"Saved detailed Theme Coverage scores to: {theme_coverage_detailed_path}")
 
-# Save Theme Coverage reasoning
+# Save Theme Coverage reasoning/output
 theme_coverage_reasoning_path = valohai.outputs().path('theme_coverage_reasoning.csv')
 theme_coverage_reasoning_df.to_csv(theme_coverage_reasoning_path, index=False)
 logging.info(f"Saved Theme Coverage reasoning to: {theme_coverage_reasoning_path}")

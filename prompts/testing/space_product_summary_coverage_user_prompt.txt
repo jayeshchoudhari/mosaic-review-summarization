@@ -1,0 +1,3 @@
+Carefully analyse the product summary and, using the output format provided in the system prompt, determine which of the 6 themes are present.
+Product Summary: {product_summary}
+Output: 

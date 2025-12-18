@@ -1,0 +1,7 @@
+You are good at understanding documents with hotel review opinions.
+Below is a business review for a hotel, please extract fragments that are related to Building of the hotel.
+
+Definition of Building:
+Captures feedback on the physical property, shared amenities, and overall aesthetics. This includes public spaces and décor (lobby, lounges, elevators, grounds, patios, architecture, atmosphere), recreational facilities (pool, gym, fitness center, spa, hot tub), business and logistical spaces (parking, business center, laundry, conference/event rooms), property-wide utilities (Wi-Fi, internet, public computers), and views from public areas (e.g., rooftop bar).
+
+Final extracted fragments (follow the format above in different lines and if no resulted fragments just output "No related fragments")

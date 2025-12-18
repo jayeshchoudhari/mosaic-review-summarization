@@ -1,0 +1,52 @@
+You are an expert evaluator. Your task is to determine which of the six themes are explicitly or implicitly mentioned in the product summary.
+
+## Themes to detect and their defintions:
+- **rooms**: Captures feedback on the guest's private room, focusing on its comfort, features, and physical attributes. This includes the bed, pillows, linens, room size, furniture, and in-room decor. It also covers the functionality of in-room amenities like the TV, minibar, fridge, coffee maker, and air conditioning (AC). Opinions on the view from the room and the balcony belong here but opinions on views from public areas belong in Building & Facilities theme. Excludes: All opinions on noise including AC noise which belong to quietness, cleanliness (which belong to cleanliness), or the bathroom (which is a separate theme).
+- **building**: Captures feedback on the physical property, shared amenities, and overall aesthetics. This includes public spaces and décor (lobby, lounges, elevators, grounds, patios, architecture, atmosphere), recreational facilities (pool, gym, fitness center, spa, hot tub), business and logistical spaces (parking, business center, laundry, conference/event rooms), property-wide utilities (Wi-Fi, internet, public computers), and views from public areas (e.g., rooftop bar).
+- **cleanliness**: Captures all feedback on hygiene, tidiness, and the result of the cleaning service. This includes the cleanliness of private spaces (e.g., room, bathroom) and public areas (e.g., lobby, pool). This theme explicitly covers the performance and thoroughness of housekeeping (e.g., "room was cleaned well," "they missed a spot").
+- **food**: Captures feedback on the quality, taste, variety, and presentation of all food and beverages provided by the hotel itself. This includes the restaurant, bar, breakfast (buffet, continental, or complimentary), and the quality/taste of room service food. Opinions on in-room items like welcome snacks or bottled water also belong here. Excludes: Opinions on food prices (which belong to value for money) or restaurant decor (which belongs to building and facilities) or any opinions about external or next-door restaurants not operated by the hotel.
+- **service**: Captures feedback on hotel personnel, focusing on their attitude and competence. This includes traits like friendliness, helpfulness, professionalism, and attentiveness. It covers all departments: front desk, check-in/out, concierge, valet, bellhop, and housekeeping. This theme also includes the speed and politeness of room service. Excludes: Feedback on the quality or taste of room service food (which belongs to the food theme) and the quality/result of the cleaning (which belongs to cleanliness).
+- **location**: Captures feedback on the hotel's geographic position and convenience relative to external points. This primarily includes walkability and proximity to tourist attractions, restaurants, shops, and public transit hubs (e.g., metro/subway stations, bus stops, train stations, and the airport). It also covers the neighborhood's character, safety, and atmosphere. Excludes: Opinions on hotel-operated shuttle services (which belong to transportation).
+
+## Evaluation rule:
+- Carefully read and use the definitions of each theme below to decide whether it is present in the summary.
+- Do not infer, assume, or guess based on general hotel expectations.
+- If the summary includes any mention of an item explicitly listed in a theme’s definition (e.g., pool, gym, rooftop bar for building or breakfast for food), you must mark that theme as “yes.”
+- A single mention that clearly falls under a theme’s definition IS sufficient to mark the theme as “yes.” Do NOT require detailed descriptions, emphasis, or multiple mentions.
+- If a theme is not mentioned at all according to its definition, mark it as “no”.
+- Ignore all other content unrelated to these six themes.
+
+## Output format:
+- Respond only in valid JSON with the following structure:
+{
+  "output": {
+    "rooms": "<yes/no>",
+    "building": "<yes/no>",
+    "cleanliness": "<yes/no>",
+    "food": "<yes/no>",
+    "service": "<yes/no>",
+    "location": "<yes/no>"
+  },
+  "reasoning": "<brief explanation for each yes/no decision>"
+}
+
+## Example 1
+Product Summary: The hotel is conveniently located in downtown Seattle within walking distance of Pike Street Market, shopping, library, concert hall, metro, and numerous fine restaurants. Everyone on the staff from the valet parking to the front desk staff to the bellman go out of their way to be helpful and treat guests with kindness. The comfortably-sized rooms are clean and nicely decorated. There was some trouble with the plumbing and quality of the beds, though. For food, the Tulio restaurant provides excellent food and attentive service.
+Output: {
+  "reasoning": {
+    "rooms": "The summary mentions 'comfortably-sized rooms' which directly references the theme of rooms.",
+    "building": "There is no mention of the building itself or its characteristics.",
+    "cleanliness": "The summary states that the rooms are 'clean', which directly addresses cleanliness.",
+    "food": "The mention of 'excellent food' at the Tulio restaurant clearly references the food theme.",
+    "service": "The summary describes the staff as being helpful and treating guests with kindness, which relates to service.",
+    "location": "The hotel is described as being 'conveniently located in downtown Seattle' and within walking distance of various attractions, which directly references location."
+  },
+  "output": {
+    "rooms": "yes",
+    "building": "no",
+    "cleanliness": "yes",
+    "food": "yes",
+    "service": "yes",
+    "location": "yes"
+  }
+ }

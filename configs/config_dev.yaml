@@ -25,16 +25,18 @@ min_opinions_threshold_for_clustering: 20
 
 skip_opinion_clustering_flag: 1
 
-top_6_theme_as_per_space_dataset: False
-count_themes_used_for_product_summary: 7
+top_6_theme_as_per_space_dataset: True
+count_themes_used_for_product_summary: 6
 opinion_count_to_generate_theme_summary: 5
 
 # models
-# theme_summary_provider: 'openai'
+theme_summary_provider: 'openai'
+theme_summary_model: 'gpt-4o-2024-05-13'
 # theme_summary_model: 'gpt-4.1-mini-2025-04-14'
 # # theme_summary_model: 'gpt-4.1'
 # # theme_summary_model: 'gpt-4o-mini-2024-07-18'
-# product_summary_provider: 'openai'
+product_summary_provider: 'openai'
+product_summary_model: 'gpt-4o-2024-05-13'
 # product_summary_model: 'gpt-4.1-mini-2025-04-14'
 # # product_summary_model: 'gpt-4o-mini-2024-07-18'
 # product_summary_model: 'gpt-4.1'
@@ -49,10 +51,12 @@ theme_coverage_eval_model: 'gpt-4o-2024-05-13'
 geval_model: 'gpt-4o-2024-05-13'
 
 
-theme_summary_provider: 'togetherai'  # or 'togetherai'
-theme_summary_model: 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo'  # or 'meta-llama/Meta-Llama-3-70B-Instruct-Turbo'
-product_summary_provider: 'togetherai'  # or 'togetherai'
-product_summary_model: 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo'  # or 'meta-llama/Meta-Llama-3-70B-Instruct-Turbo'
+# theme_summary_provider: 'togetherai'  # or 'togetherai'
+# theme_summary_model: 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo'
+# theme_summary_model: 'meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo'
+# product_summary_provider: 'togetherai'  # or 'togetherai'
+# product_summary_model: 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo'
+# product_summary_model: 'meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo'
 
 #######################################################
 ## all the below configs are for the redundancy testing pipeline

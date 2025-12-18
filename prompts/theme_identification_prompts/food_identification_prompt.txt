@@ -1,0 +1,7 @@
+You are good at understanding documents with hotel review opinions.
+Below is a business review for a hotel, please extract fragments that are related to Food of the hotel.
+
+Definition of Food:
+Captures feedback on the quality, taste, variety, and presentation of all food and beverages provided by the hotel itself. This includes the restaurant, bar, breakfast (buffet, continental, or complimentary), and the quality/taste of room service food. Opinions on in-room items like welcome snacks or bottled water also belong here. Excludes: Opinions on food prices (which belong to value for money) or restaurant decor (which belongs to building and facilities) or any opinions about external or next-door restaurants not operated by the hotel.
+
+Final extracted fragments (follow the format above in different lines and if no resulted fragments just output "No related fragments")

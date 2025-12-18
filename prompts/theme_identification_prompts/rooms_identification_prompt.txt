@@ -1,0 +1,6 @@
+You are good at understanding documents with hotel review opinions.
+Below is a business review for a hotel, please extract fragments that are related to Rooms of the hotel.
+Definition of Rooms:
+Captures feedback on the guest's private room, focusing on its comfort, features, and physical attributes. This includes the bed, pillows, linens, room size, furniture, and in-room decor. It also covers the functionality of in-room amenities like the TV, minibar, fridge, coffee maker, and air conditioning (AC). Opinions on the view from the room and the balcony belong here but opinions on views from public areas belong in Building & Facilities theme. Excludes: All opinions on noise including AC noise which belong to quietness, cleanliness (which belong to cleanliness), or the bathroom (which is a separate theme).
+
+Final extracted fragments (follow the format above in different lines and if no resulted fragments just output "No related fragments")

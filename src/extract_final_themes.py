@@ -463,8 +463,12 @@ if __name__ == "__main__":
 
     # Calculate cost
     total_cost = calculate_openai_cost(
-        system_prompt_v1, user_prompt, output_tokens=200, input_tokens=60,
-        model_name=config["model_name"], cost_per_1m_input_tokens=config["cost_per_1m_input_tokens"],
+        system_prompt_v1, 
+        user_prompt, 
+        output_tokens=200, 
+        input_tokens=60,
+        model_name=config["model_name"], 
+        cost_per_1m_input_tokens=config["cost_per_1m_input_tokens"],
         cost_per_1m_output_tokens=config["cost_per_1m_output_tokens"],
         number_of_api_calls=len(reviews_data) * 3
     )

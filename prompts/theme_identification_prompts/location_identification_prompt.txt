@@ -1,0 +1,7 @@
+You are good at understanding documents with hotel review opinions.
+Below is a business review for a hotel, please extract fragments that are related to Location of the hotel.
+
+Definition of Location:
+Captures feedback on the hotel's geographic position and convenience relative to external points. This primarily includes walkability and proximity to tourist attractions, restaurants, shops, and public transit hubs (e.g., metro/subway stations, bus stops, train stations, and the airport). It also covers the neighborhood's character, safety, and atmosphere. Excludes: Opinions on hotel-operated shuttle services (which belong to transportation).
+
+Final extracted fragments (follow the format above in different lines and if no resulted fragments just output "No related fragments")

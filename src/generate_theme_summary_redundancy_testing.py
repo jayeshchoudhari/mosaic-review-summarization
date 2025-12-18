@@ -18,9 +18,9 @@ input_data = pd.read_parquet(valohai.inputs("dataset_for_redundancy_testing").pa
 print(input_data.shape)
 
 # Read prompts
-with open('prompts/opinion_red_theme_summary_system_prompt.txt', 'r', encoding='utf-8') as f:
+with open('prompts/opinion_redundancy/opinion_red_theme_summary_system_prompt.txt', 'r', encoding='utf-8') as f:
     system_prompt = f.read()
-with open('prompts/opinion_red_theme_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
+with open('prompts/opinion_redundancy/opinion_red_theme_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
     user_prompt = f.read()
 
 # Function to extract summary (legacy - for backward compatibility)
@@ -363,9 +363,9 @@ print(f"  - Excluded {rows_with_422_errors_v2} rows with 422 errors")
 print(f"  - Excluded {rows_with_retry_failures_v2} rows with retry failures\n")
 
 # Read prompts
-with open('prompts/opinion_red_theme_summary_coverage_check_system_prompt.txt', 'r', encoding='utf-8') as f:
+with open('prompts/opinion_redundancy/opinion_red_theme_summary_coverage_check_system_prompt.txt', 'r', encoding='utf-8') as f:
     system_prompt_ts_coverage = f.read()
-with open('prompts/opinion_red_theme_summary_coverage_check_user_prompt.txt', 'r', encoding='utf-8') as f:
+with open('prompts/opinion_redundancy/opinion_red_theme_summary_coverage_check_user_prompt.txt', 'r', encoding='utf-8') as f:
     user_prompt_ts_coverage = f.read()
 
 def extract_answer_reasoning(json_str):
@@ -591,9 +591,9 @@ print(f"✅ Saved summarised_coverage_results_aggregated.csv\n")
 
 # 2. theme faithfulness validation
 # Read prompts
-with open('prompts/opinion_red_theme_summary_faithfullness_check_system_prompt.txt', 'r', encoding='utf-8') as f:
+with open('prompts/opinion_redundancy/opinion_red_theme_summary_faithfullness_check_system_prompt.txt', 'r', encoding='utf-8') as f:
     system_prompt_ts_faithfulness = f.read()
-with open('prompts/opinion_red_theme_summary_faithfullness_check_user_prompt.txt', 'r', encoding='utf-8') as f:
+with open('prompts/opinion_redundancy/opinion_red_theme_summary_faithfullness_check_user_prompt.txt', 'r', encoding='utf-8') as f:
     user_prompt_ts_faithfulness = f.read()
 
 # Run faithfulness validation 3 times to measure LLM consistency

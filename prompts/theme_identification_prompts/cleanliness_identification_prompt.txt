@@ -1,0 +1,7 @@
+You are good at understanding documents with hotel review opinions.
+Below is a business review for a hotel, please extract fragments that are related to Cleanliness of the hotel.
+
+Definition of Cleanliness:
+Captures all feedback on hygiene, tidiness, and the result of the cleaning service. This includes the cleanliness of private spaces (e.g., room, bathroom) and public areas (e.g., lobby, pool). This theme explicitly covers the performance and thoroughness of housekeeping (e.g., \"room was cleaned well,\" \"they missed a spot\").
+
+Final extracted fragments (follow the format above in different lines and if no resulted fragments just output "No related fragments")
