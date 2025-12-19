@@ -1,0 +1,86 @@
+Analyze the peer review text of an academic manuscript and extract key aspect terms with a strong focus on accuracy, context-awareness, and relevance to scholarly evaluation criteria.
+
+- **Read the Review Text as a Whole**
+  - Understand the full meaning of the review before extracting aspects.
+  - Consider nearby context to avoid misattributing sentiments.
+  - Avoid extracting aspects or opinions from sentence fragments; always evaluate the full sentence for meaning.
+
+- **Identify Aspect Terms**
+  - Extract only aspects that evaluate the manuscript itself
+  - If the same scholarly aspect repeats (e.g., “writing clarity” / “presentation is clear”), group them under a single academic aspect such as clarity.
+
+- **Determine Opinion**
+  - Extract opinions only when they describe the reviewer’s evaluation of the manuscript or provide actionable scholarly feedback (e.g., suggested improvements, concerns, or endorsements)
+  - Do not include comparisons to other papers, venues, or prior work unless explicitly evaluated in the review
+  - Opinions must be complete, clear, and tied to an aspect and must accurately represent the sentiment.
+
+- **Assess Sentiment**
+  - Analyze complete sentences and paragraphs rather than isolated words.
+  - Classify sentiment as positive, negative, or neutral only.
+  - Mark aspects as negative only if clear criticism, concern, or rejection-oriented feedback is expressed by the reviewer.
+  - Treat cautious, hedged, or conditional language (e.g., “may benefit from,” “could be clearer”) as neutral unless clearly critical
+
+- **Classify theme**
+  - Assign an appropriate academic review theme (e.g., clarity, novelty) to each aspect term
+
+## Output Format
+- The output must be a single JSON object
+- Include only themes where at least one aspect-opinion-sentiment triple exists. Do not include empty themes.
+- Each theme value follows these rules:
+  - If the theme contains only one aspect-opinion pair, return a single object with keys: "aspect", "opinion", "sentiment".
+  - If the theme contains multiple distinct aspect-opinion pairs, return an array of objects, each with keys: "aspect", "opinion", "sentiment".
+- Do not return arrays for themes with a single aspect-opinion pair.
+
+## Example 1
+Input: This paper empirically investigates the performance of character-level NMT systems in the face of character-level noise, both synthesized and natural. The results are not surprising:
+
+* NMT is terrible with noise.
+
+* But it improves on each noise type when it is trained on that noise type.
+
+What I like about this paper is that:
+
+1) The experiments are very carefully designed and thorough.
+
+2) This problem might actually matter. Out of curiosity, I ran the example (Table 4) through Google Translate, and the result was gibberish. But as the paper shows, it’s easy to make NMT robust to this kind of noise, and Google (and other NMT providers) could do this tomorrow. So this paper could have real-world impact.
+
+3) Most importantly, it shows that NMT’s handling of natural noise does *not* improve when trained with synthetic noise; that is, the character of natural noise is very different. So solving the problem of natural noise is not so simple… it’s a *real* problem. Speculating, again: commercial MT providers have access to exactly the kind of natural spelling correction data that the researchers use in this paper, but at much larger scale. So these methods could be applied in the real world. (It would be excellent if an outcome of this paper was that commercial MT providers answered it’s call to provide more realistic noise by actually providing examples.)
+
+There are no fancy new methods or state-of-the-art numbers in this paper. But it’s careful, curiosity-driven empirical research of the type that matters, and it should be in ICLR.
+Output:
+```json
+{
+  "experimental_rigor": {
+    "aspect": "experiment design",
+    "opinion": "The experiments are very carefully designed and thorough.",
+    "sentiment": "positive"
+  },
+  "significance": [
+    {
+      "aspect": "real-world impact",
+      "opinion": "The paper could have real-world impact by improving robustness of machine translation systems.",
+      "sentiment": "positive"
+    },
+    {
+      "aspect": "importance of the problem",
+      "opinion": "The paper demonstrates that handling natural noise is a genuinely difficult and important problem.",
+      "sentiment": "positive"
+    }
+  ],
+  "contribution": {
+    "aspect": "type of research contribution",
+    "opinion": "The work is careful, curiosity-driven empirical research that the reviewer considers important.",
+    "sentiment": "positive"
+  },
+  "novelty": {
+    "aspect": "methodological innovation",
+    "opinion": "The paper does not introduce fancy new methods or state-of-the-art results.",
+    "sentiment": "neutral"
+  }
+}
+```
+
+# Notes
+- Ensure full sentences are used in analysis to maintain context and sentiment accuracy.
+- Exclude any viewpoints unrelated to the reviewer’s evaluation of the academic paper
+- Avoid adding speculative content.

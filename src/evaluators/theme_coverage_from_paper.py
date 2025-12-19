@@ -57,12 +57,12 @@ class ThemeCoverageFromPaperEvaluator:
             
             # Load theme-specific system prompts
             for theme_name, filename in self.THEME_PROMPT_FILES.items():
-                prompt_path = f'prompts/theme_identification_prompts/{filename}'
+                prompt_path = f'prompts/space_dataset/theme_identification/{filename}'
                 with open(prompt_path, 'r', encoding='utf-8') as f:
                     self.system_prompts[theme_name] = f.read()
             
             # Load shared user prompt template
-            with open('prompts/theme_identification_prompts/theme_identification_user_prompt.txt', 'r', encoding='utf-8') as f:
+            with open('prompts/space_dataset/theme_identification/theme_identification_user_prompt.txt', 'r', encoding='utf-8') as f:
                 self.user_prompt_template = f.read()
             
             self.logger.info(f"Successfully loaded {len(self.system_prompts)} theme identification prompts")

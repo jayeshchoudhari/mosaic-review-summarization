@@ -121,15 +121,22 @@ def llm_model_call_with_schema(system_prompt, user_prompt, model, provider, stag
         else:  # openai
             client = _get_openai_client()
             
-            # OpenAI supports strict JSON schema validation
-            response_format = {
-                "type": "json_schema",
-                "json_schema": {
-                    "name": "review_analysis",
-                    "schema": ReviewAnalysis.model_json_schema_for_openai(),
-                    "strict": True
-                }
-            } if stage == 'initial_model_run' else None
+            if stage == 'initial_model_run':
+                # Models that support json_schema (Structured Outputs)
+                if model != 'gpt-4o-2024-05-13':
+                    response_format = {
+                        "type": "json_schema",
+                        "json_schema": {
+                            "name": "review_analysis",
+                            "schema": ReviewAnalysis.model_json_schema_for_openai(),
+                            "strict": True
+                        }
+                    }
+                else:
+                    # Fallback to json_object for older models (gpt-4o-2024-05-13, gpt-4o base, etc.)
+                    response_format = {"type": "json_object"}
+            else:
+                response_format = None
         
         try:
             response = client.chat.completions.create(

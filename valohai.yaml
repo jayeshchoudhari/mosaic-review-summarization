@@ -67,8 +67,11 @@
       - pip install -r requirements/extract_initial_themes_req.txt
       - python src/extract_initial_themes.py {parameters}
     inputs:
-      - name: space_all_reviews
-        default: datum://space_all_reviews
+      # - name: space_all_reviews
+      #   default: datum://space_all_reviews
+      #   optional: false
+      - name: peersum_all_reviews
+        default: datum://peersum_all_reviews
         optional: false
 
 ########################################################
@@ -124,7 +127,8 @@
       - python src/opinion_clustering.py {parameters}
     inputs:
       - name: theme_extraction_output
-        default: datum://theme_extraction_output_current # this is gpt 4.1 model output
+        # default: datum://theme_extraction_output_current # this is gpt 4.1 model output
+        default: datum://theme_extraction_output_meta_llama_3.1_70b_instruct_turbo_current # this is llama 3.1 70B model output
         optional: false
 
 - step:

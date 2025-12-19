@@ -88,20 +88,29 @@ def summarize_opinions_parallel(df, system_prompt, user_prompt, max_threads=64):
         all_opinions = positive_opinions + negative_opinions
         opinions_text = "\n".join(all_opinions)
         
+        # Recalculate counts and percentages based on opinions actually used (pos + neg only)
+        # This excludes neutral opinions which are not used in the theme summary
+        count_positive_opinions = len(positive_opinions)
+        count_negative_opinions = len(negative_opinions)
+        total_opinions_used = count_positive_opinions + count_negative_opinions
+        
+        if total_opinions_used > 0:
+            pct_positive = (count_positive_opinions / total_opinions_used) * 100
+            pct_negative = (count_negative_opinions / total_opinions_used) * 100
+        else:
+            pct_positive = 0
+            pct_negative = 0
+        
         max_retries = 2
-
-        # total_opinions = count_positive_sentiments + count_negative_sentiments
-        # perc_positive_opinions = np.round((count_positive_sentiments / total_opinions) * 100, 2)
-        # perc_negative_opinions = np.round((count_negative_sentiments / total_opinions) * 100, 2)
         
         # Step 1: Summary generation with retry for LLM failures only
         for attempt in range(max_retries):
             try:
                 user_prompt_formatted = user_prompt.format(
                     placeholder=opinions_text,
-                    # count_of_opinions=count_of_opinions,
-                    # perc_positive_opinions=perc_positive_opinions,
-                    # perc_negative_opinions=perc_negative_opinions
+                    # count_of_opinions=total_opinions_used,
+                    # perc_positive_opinions=pct_positive,
+                    # perc_negative_opinions=pct_negative
                 )
                 _, raw_output, token_usage_this_call = llm_model_call(system_prompt, user_prompt_formatted, config["theme_summary_model"], config["theme_summary_provider"])
                 
@@ -145,7 +154,7 @@ def summarize_opinions_parallel(df, system_prompt, user_prompt, max_threads=64):
             "productcode": product,
             "data_type": data_type,
             "theme": theme,
-            "opinion_count": opinion_count,
+            "opinion_count": total_opinions_used,
             "opinions_text": opinions_text,
             "theme_summary": summary_text,
             "raw_output": raw_output,
@@ -380,10 +389,10 @@ print(f"   Unique product x theme combinations: {review_themes_data_final.groupb
 print(f"{'='*60}\n")
 
 # Read prompts
-# with open('prompts/space_theme_summary_system_prompt.txt', 'r', encoding='utf-8') as f:
-with open('prompts/space_theme_summary_system_prompt_from_paper.txt', 'r', encoding='utf-8') as f:
+# with open('prompts/space_dataset/theme_summary/space_theme_summary_system_prompt.txt', 'r', encoding='utf-8') as f:
+with open('prompts/space_dataset/theme_summary/space_theme_summary_system_prompt_from_paper.txt', 'r', encoding='utf-8') as f:
     system_prompt = f.read()
-with open('prompts/space_theme_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
+with open('prompts/space_dataset/theme_summary/space_theme_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
     user_prompt = f.read()
 
 # Set max_threads based on provider to handle TogetherAI server overload

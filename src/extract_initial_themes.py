@@ -200,12 +200,13 @@ def process_reviews_multithreaded(df, user_prompt_template, system_prompt, opena
     return pd.concat(results, ignore_index=True)
 
 # read the parquet data
-vi_reviews_data = pd.read_parquet(valohai.inputs("space_all_reviews").path())
+vi_reviews_data = pd.read_parquet(valohai.inputs("peersum_all_reviews").path())
 print("Size of training Data {}".format(vi_reviews_data.shape))
+# vi_reviews_data = vi_reviews_data.sample(n=100, random_state=42)
 # Read prompts
-with open('prompts/initial_theme_extraction_system_prompt.txt', 'r', encoding='utf-8') as f:
+with open('prompts/peersum/initial_theme_extraction/peersum_initial_theme_extraction_system_prompt.txt', 'r', encoding='utf-8') as f:
     initial_theme_extraction_system_prompt = f.read()
-with open('prompts/initial_theme_extraction_user_prompt.txt', 'r', encoding='utf-8') as f:
+with open('prompts/peersum/initial_theme_extraction/peersum_initial_theme_extraction_user_prompt.txt', 'r', encoding='utf-8') as f:
     initial_theme_extraction_user_prompt = f.read()
 
 # calculate openAI cost before processing the data
@@ -237,12 +238,12 @@ output_df = process_reviews_multithreaded(
     initial_theme_extraction_user_prompt,
     initial_theme_extraction_system_prompt,
     config["model_name"],
-    max_workers=64
+    max_workers=200
 )
 end = time.time()
 print("total time taken for the OpenAI model output: ", end - start)
 
 # saving training and inference data post data processing
-llm_prompt_output_path = valohai.outputs().path("initial_theme_extraction_output.parquet")
+llm_prompt_output_path = valohai.outputs().path("peersum_initial_theme_extraction_output.parquet")
 output_df.to_parquet(llm_prompt_output_path)
-create_alias(llm_prompt_output_path, "initial_theme_extraction_output_current")
+create_alias(llm_prompt_output_path, "peersum_initial_theme_extraction_output_current")

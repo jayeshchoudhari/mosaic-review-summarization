@@ -39,9 +39,9 @@ class GEvalEvaluator:
     def _load_prompts(self):
         """Load system and user prompts for G-Eval evaluation."""
         try:
-            with open('prompts/space_geval_system_prompt.txt', 'r', encoding='utf-8') as f:
+            with open('prompts/space_dataset/evaluation/space_geval_system_prompt.txt', 'r', encoding='utf-8') as f:
                 self.system_prompt = f.read()
-            with open('prompts/space_geval_user_prompt.txt', 'r', encoding='utf-8') as f:
+            with open('prompts/space_dataset/evaluation/space_geval_user_prompt.txt', 'r', encoding='utf-8') as f:
                 self.user_prompt_template = f.read()
             self.logger.info("G-Eval prompts loaded successfully")
         except Exception as e:

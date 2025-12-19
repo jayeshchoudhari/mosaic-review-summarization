@@ -142,6 +142,7 @@ def process_review_iteration(review_text, iteration, system_prompt, user_prompt,
     except json.JSONDecodeError:
         raise ValueError(f"Invalid JSON response in iteration {iteration}: {output}")
 
+    print("review_data_json: ", review_data_json)
     model_output_list = extract_non_null_categories(review_data_json)
     filtered_non_null_data_json = filter_non_null_categories(review_data_json)
 
@@ -469,13 +470,13 @@ if __name__ == "__main__":
     # print("Shape of input data after filtering", reviews_data.shape)
 
     # Read prompts
-    with open('prompts/space_final_theme_extraction_system_prompt_v1.txt', 'r', encoding='utf-8') as f:
+    with open('prompts/space_dataset/theme_extraction/space_final_theme_extraction_system_prompt_v1.txt', 'r', encoding='utf-8') as f:
         system_prompt_v1 = f.read()
-    with open('prompts/space_final_theme_extraction_system_prompt_v2.txt', 'r', encoding='utf-8') as f:
+    with open('prompts/space_dataset/theme_extraction/space_final_theme_extraction_system_prompt_v2.txt', 'r', encoding='utf-8') as f:
         system_prompt_v2 = f.read()
-    with open('prompts/space_final_theme_extraction_system_prompt_v3.txt', 'r', encoding='utf-8') as f:
+    with open('prompts/space_dataset/theme_extraction/space_final_theme_extraction_system_prompt_v3.txt', 'r', encoding='utf-8') as f:
         system_prompt_v3 = f.read()
-    with open('prompts/space_final_theme_extraction_user_prompt.txt', 'r', encoding='utf-8') as f:
+    with open('prompts/space_dataset/theme_extraction/space_final_theme_extraction_user_prompt.txt', 'r', encoding='utf-8') as f:
         user_prompt = f.read()
 
     # Calculate cost

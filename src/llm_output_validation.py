@@ -22,7 +22,7 @@ config = get_config()
 # Threading settings for step 2 (validation only)
 # Reduce workers for TogetherAI to avoid rate limits and server overload
 if config['validate_prompt_provider'] == 'togetherai':
-    MAX_WORKERS = 100  # Conservative for TogetherAI to prevent rate limiting
+    MAX_WORKERS = 50  # Conservative for TogetherAI to prevent rate limiting
 else:
     MAX_WORKERS = 400  # OpenAI can handle higher concurrency
 
@@ -516,11 +516,11 @@ if __name__ == "__main__":
     # print("Shape of input data after filtering", step1_data.shape)
 
     # Read validation prompts and category definitions
-    with open('prompts/space_validation_system_prompt.txt', 'r', encoding='utf-8') as f:
+    with open('prompts/space_dataset/theme_extraction/space_validation_system_prompt.txt', 'r', encoding='utf-8') as f:
         validate_system_prompt_with_icl_v2 = f.read()
-    with open('prompts/space_validation_user_prompt.txt', 'r', encoding='utf-8') as f:
+    with open('prompts/space_dataset/theme_extraction/space_validation_user_prompt.txt', 'r', encoding='utf-8') as f:
         validate_user_prompt_v1 = f.read()
-    with open('prompts/theme_definitions.txt', 'r', encoding='utf-8') as f:
+    with open('prompts/space_dataset/theme_definitions.txt', 'r', encoding='utf-8') as f:
         category_definition_dict = json.load(f)
 
     # Run step 2 pipeline (synchronous)

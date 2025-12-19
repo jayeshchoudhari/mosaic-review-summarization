@@ -1,19 +1,19 @@
-# model details
-model_name: "gpt-4o-mini-2024-07-18-2024-07-18"
+# model details for initial theme extraction
+model_name: "gpt-4o-mini-2024-07-18"
 cost_per_1m_input_tokens: 0.15
 cost_per_1m_output_tokens: 0.6
 
-max_daily_cost: 50 # daily cost shouldn't exceed this
+max_daily_cost: 60 # daily cost shouldn't exceed this
 
 # Step 1: Theme extraction (3 iterations, same provider for all)
 system_prompt_provider: 'togetherai'  # or 'openai'
-# system_prompt_model_list: ["meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo"]
-system_prompt_model_list: ["meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"]
+system_prompt_model_list: ["meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo"]
+# system_prompt_model_list: ["meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"]
 
 # Step 2: Validation (can be different provider)
 validate_prompt_provider: 'togetherai'  # or 'openai'
-# validate_prompt_model: "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo"
-validate_prompt_model: "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"
+validate_prompt_model: "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo"
+# validate_prompt_model: "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"
 
 # Example OpenAI configuration (commented out):
 # system_prompt_provider: 'openai'

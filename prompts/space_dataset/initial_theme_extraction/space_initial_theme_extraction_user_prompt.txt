@@ -1,0 +1,3 @@
+Analyse the review and extract the theme, aspect, opinion and sentiment in JSON format.
+Input: {input}
+Output: 
