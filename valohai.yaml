@@ -130,6 +130,10 @@
         # default: datum://theme_extraction_output_current # this is gpt 4.1 model output
         default: datum://theme_extraction_output_meta_llama_3.1_70b_instruct_turbo_current # this is llama 3.1 70B model output
         optional: false
+      - name: model_name
+        optional: false
+        type: string
+        default: llama_3.1_70b
 
 - step:
     name: theme-level-summary

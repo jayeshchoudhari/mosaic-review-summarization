@@ -554,10 +554,11 @@ opinion_mapping_df.to_parquet(opinion_mapping_df_path_parquet, index=False)
 create_alias(opinion_mapping_df_path_parquet, 'opinion_mapping_current')
 
 # Save clustered version as separate file
-model_name = 'llama_3.1_70B'
+# model_name = 'llama_3.1_70B'
 opinions_df_with_cluster_path = valohai.outputs().path(
     'opinion_clustering_with_cluster.parquet'
 )
+model_name = valohai.parameters("model_name").value
 opinions_df_final.to_parquet(opinions_df_with_cluster_path, index=False)
 alias_name = f"{model_name}_opinion_clustering_with_cluster_current"
 create_alias(opinions_df_with_cluster_path, alias_name)
