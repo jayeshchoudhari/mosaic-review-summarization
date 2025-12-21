@@ -1,0 +1,17 @@
+You are good at understanding documents with scientific review opinions.
+Below is a scientific review for an academic manuscript, please extract text fragments that are related to Advancement of the research work.
+
+Definition of Advancement:
+Opinions about the significance and concrete contributions of the work in advancing the research field. This includes empirical improvements over strong baselines, new capabilities, efficiency gains, theoretical or practical impact, and how much the work helps future research or applications. Advancement may be recognized even when novelty is incremental, as long as the work delivers meaningful progress. Do not use Advancement when a comment focuses only on how original or derivative the idea is; those belong to Novelty.
+
+Final extracted fragments (follow the format above in different lines and if no resulted fragments just output "No related fragments")
+
+## Example 1
+Input: This paper theoretically studied one of the fundamental issue in CycleGAN (recently gained much attention for image-to-image translation). The
+authors analyze the space of exact and approximated solutions under automorphisms. Reviewers mostly agree with theoretical value of the paper. Some
+concerns on practical values are also raised, e.g., limited or no-surprising experimental results. In overall, I think this is a boarderline paper. But,
+I am a bit toward acceptance as the theoretical contribution is solid, and potentially beneficial to many future works on unpaired image-to-image translation.
+
+Output:
+Reviewers mostly agree with theoretical value of the paper.
+the theoretical contribution is solid, and potentially beneficial to many future works on unpaired image-to-image translation.

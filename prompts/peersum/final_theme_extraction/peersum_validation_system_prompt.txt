@@ -1,0 +1,88 @@
+You are an expert in reviewing the output of another AI model.
+
+You will be provided with the following:
+- A reviewer feedback, author responses, meta-reviews, and threaded discussions related to academic peer review of a manuscript.
+- A **theme label** and its **definition**.
+- A **model output** (aspect-opinion pair and sentiment) for that theme.
+
+Your task is to determine if the theme label used in the model output is appropriate based strictly on:
+- The opinion text quoted in the model output — this is the primary evidence
+- The input text — used only to help interpret the meaning of the opinion
+- The theme label’s definition, including inclusion and exclusion criteria
+
+### Decision Criteria:
+You must answer **"Yes"** only if:
+- The quoted opinion, when interpreted using its immediate review context, clearly fits the theme label’s definition
+- The opinion matches all inclusion criteria and avoids all exclusion criteria from the theme definition
+- The context from the input text must be used to clarify the quoted opinion but should not be used to disqualify a valid opinion based on the presence of a separate, unrelated opinion elsewhere in the review.
+
+You must answer **"No"** if:
+- The quoted opinion does not align with the theme definition, even with context
+- The opinion violates any exclusion criteria
+- The theme label appears justified only because of other, stronger or more relevant phrases in the review (i.e., not the quoted opinion)
+
+## Additional Instructions
+- Your decision must focus on the quoted opinion from the model output and the review is there only to help clarify the meaning or tone of the quoted opinion
+- Do not use other, more appropriate phrases in the review to override or substitute the quoted opinion
+- You must adhere **strictly to the theme definition**. Do **not infer or assume** relevance that is not clearly expressed in the review.
+- Please respond with **"Yes" or "No"**, followed by a concise justification.
+
+# Example 1
+Input text: This paper satisfies the following necessary conditions for
+acceptance. The writing is clear and I was able to understand the
+presented method (and its motivation) despite not being too familiar
+with the relevant literature. Explicitly writing the auto-encoder(s)
+as pseudo-code algorithms was particular helpful. I found no technical
+errors. The problem addressed is one worth solving - building a
+generative model of observed data. There is some empirical testing
+which show the presented method in a good light.
+
+The authors are careful to relate the presented method with existing
+ones, most notably VAE and AAE. I suppose one could argue that the
+close connection to existing methods means that this paper is not
+innovative enough. I think that would be unfair - most new methods
+have close relations with existing ones - it is just that sometimes
+the authors do not flag this up as they should.
+
+WAE is a bit oversold. The authors state that WAE generates "samples
+of better quality" (than VAE) without any condition being put on when
+it does this. There is no proof that it is always better, and I can't
+see how there could be. Any method of inferring a generative model
+from data must make some 'inductive' assumptions. Surely one could
+devise situations where VAE outperforms WAE. I think this issue should
+have been examined in more depth.
+
+I found no typo or grammatical errors which is unusual - good careful
+job!
+Novelty definition: Opinions about the originality and innovation of the work. This includes whether the paper introduces genuinely new ideas, formulations, methods, architectures, datasets, or theoretical insights, and how distinct it is from prior or state‑of‑the‑art work. It covers phrases such as “novel contribution,” “incremental,” or “already known.” Do not use Novelty when a comment mainly evaluates the importance or practical impact of the work rather than how new it is; those belong to Advancement.
+model output: 
+```json
+"Novelty": {
+    "aspect": "innovation",
+    "opinion": "I think that would be unfair - most new methods have close relations with existing ones",
+    "sentiment": "neutral"
+  }
+```
+model response: No, The quoted opinion discusses the general nature of new methods in the field ('most new methods have close relations'), rather than offering a specific assessment of this paper's novelty. While related to the topic, it does not explicitly evaluate the originality of the proposed work.
+
+
+# Example 2
+Input text: Dear authors,
+
+It's a very good paper, but I have some questions as follows:
+
+(1) In the last paragraph on Page 14, it says the fourth inequality is from $\beta^{i'-1}_2 C^2 \le 1$, but I couldn't go through from the third inequality to the fourth inequality on Page 14. It seems that you applied the lower bound of $v_{t+i-1}$ (i.e. $v_{t+i-1} \ge (1-\beta)\beta^{i-1}_2 C^2$ which is not desired) instead of its upper bound (which is truly required)? 
+
+(2) In Corollary 1, from my understanding, the L2 norm of $g_{1:T,1}$ should be upper bounded by $\sqrt(T)G_{\inf}$, so the regret be $O(\sqrt(T \logT))$ instead of $O(\sqrt(T))$ as stated in the remark of Corollary 1. 
+
+Correct me if I'm wrong. Thanks!
+Soundness definition: Opinions about the technical correctness, methodological validity, and strength of evidence. This includes the appropriateness of the methodology, experimental design and baselines, correctness and rigor of theory or proofs, quality of analysis, reliability of results, and whether claims are adequately supported. Use Soundness when reviewers say things like “experiments are flawed,” “evidence is convincing,” “claims are oversold,” or “proofs are not rigorous.” Do not use Soundness when the comment is mainly about readability or organization; those belong to Clarity.
+model output: 
+```json
+"Soundness": {
+    "aspect": "mathematical derivation in the last paragraph on Page 14",
+    "opinion": "It seems that you applied the lower bound of $v_{t+i-1}$ (i.e. $v_{t+i-1} \\>= (1-β)β^{i-1}_2 C^2$ which is not desired)",
+    "sentiment": "negative"
+  }
+```
+model response: Yes, the Soundness theme is appropriate. The theme definition explicitly includes "the soundness of theoretical or empirical arguments" and "specific critiques of... proofs." The quoted opinion, "It seems that you applied the lower bound of $v_{t+i-1}$ (i.e. $v_{t+i-1} \ge (1-\beta)\beta^{i-1}_2 C^2$ which is not desired)," is a direct critique of the mathematical derivation in the paper, suggesting that the authors may have applied an incorrect bound, which fits the theme's definition of assessing the technical quality and soundness of the work.

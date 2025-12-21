@@ -15,37 +15,50 @@ logger = logging.getLogger(__name__)
 class ThemeCoverageFromPaperEvaluator:
     """
     Evaluator for measuring theme coverage using the paper's theme identification approach.
-    Makes 6 separate LLM calls (one per SPACE theme) to extract fragments from product summaries.
+    Makes separate LLM calls (one per theme) to extract fragments from product summaries.
+    Supports both SPACE (6 themes) and PeerSUM (5 themes) datasets.
     """
 
-    # Fixed SPACE 6 themes (ground truth)
-    SPACE_6_THEMES = ['Cleanliness', 'Rooms', 'Location', 'Staff & Service', 'Food', 'Building & Facilities']
-    
-    # Mapping from theme name to prompt filename
-    THEME_PROMPT_FILES = {
-        'Cleanliness': 'cleanliness_identification_prompt.txt',
-        'Rooms': 'rooms_identification_prompt.txt',
-        'Location': 'location_identification_prompt.txt',
-        'Staff & Service': 'staff_and_service_identification_prompt.txt',
-        'Food': 'food_identification_prompt.txt',
-        'Building & Facilities': 'building_identification_prompt.txt'
-    }
-
-    def __init__(self, model: str = "gpt-4o-mini", max_retries: int = 3):
+    def __init__(self, model: str = "gpt-4o-mini", dataset_name: str = "space", max_retries: int = 3):
         """
         Initialize the ThemeCoverageFromPaperEvaluator.
 
         Args:
             model (str): LLM model to use for theme identification.
+            dataset_name (str): Dataset name ('space' or 'peersum').
             max_retries (int): Maximum number of retries for API failures.
         """
         self.model = model
+        self.dataset_name = dataset_name
         self.max_retries = max_retries
         self.logger = logging.getLogger(__name__)
-        self.logger.info(f"ThemeCoverageFromPaperEvaluator initialized with model: {model}")
+        self.logger.info(f"ThemeCoverageFromPaperEvaluator initialized with model: {model}, dataset: {dataset_name}")
         
         # Initialize OpenAI client
         self.client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
+        
+        # Set themes and prompt paths based on dataset
+        if dataset_name == 'space':
+            self.themes = ['Cleanliness', 'Rooms', 'Location', 'Staff & Service', 'Food', 'Building & Facilities']
+            self.theme_prompt_files = {
+                'Cleanliness': 'cleanliness_identification_prompt.txt',
+                'Rooms': 'rooms_identification_prompt.txt',
+                'Location': 'location_identification_prompt.txt',
+                'Staff & Service': 'staff_and_service_identification_prompt.txt',
+                'Food': 'food_identification_prompt.txt',
+                'Building & Facilities': 'building_identification_prompt.txt'
+            }
+            self.prompt_base_path = 'prompts/space/theme_identification'
+        else:  # peersum
+            self.themes = ['Advancement', 'Novelty', 'Clarity', 'Compliance', 'Soundness']
+            self.theme_prompt_files = {
+                'Advancement': 'advancement_identification_prompt.txt',
+                'Novelty': 'novelty_identification_prompt.txt',
+                'Clarity': 'clarity_identification_prompt.txt',
+                'Compliance': 'compliance_identification_prompt.txt',
+                'Soundness': 'soundness_identification_prompt.txt'
+            }
+            self.prompt_base_path = 'prompts/peersum/theme_identification'
         
         # Load prompts
         self._load_prompts()
@@ -56,19 +69,20 @@ class ThemeCoverageFromPaperEvaluator:
             self.system_prompts = {}
             
             # Load theme-specific system prompts
-            for theme_name, filename in self.THEME_PROMPT_FILES.items():
-                prompt_path = f'prompts/space_dataset/theme_identification/{filename}'
+            for theme_name, filename in self.theme_prompt_files.items():
+                prompt_path = f'{self.prompt_base_path}/{filename}'
                 with open(prompt_path, 'r', encoding='utf-8') as f:
                     self.system_prompts[theme_name] = f.read()
             
             # Load shared user prompt template
-            with open('prompts/space_dataset/theme_identification/theme_identification_user_prompt.txt', 'r', encoding='utf-8') as f:
+            user_prompt_path = f'{self.prompt_base_path}/theme_identification_user_prompt.txt'
+            with open(user_prompt_path, 'r', encoding='utf-8') as f:
                 self.user_prompt_template = f.read()
             
-            self.logger.info(f"Successfully loaded {len(self.system_prompts)} theme identification prompts")
+            self.logger.info(f"Successfully loaded {len(self.system_prompts)} theme identification prompts for {self.dataset_name}")
             
         except Exception as e:
-            self.logger.error(f"Failed to load theme identification prompts: {e}")
+            self.logger.error(f"Failed to load theme identification prompts for {self.dataset_name}: {e}")
             raise
 
     def _call_llm_with_retry(self, system_prompt: str, user_prompt: str) -> Optional[str]:
@@ -171,14 +185,16 @@ class ThemeCoverageFromPaperEvaluator:
         
         return "no"
 
-    def evaluate_single(self, product_summary: str) -> tuple[Dict[str, Any], Dict[str, Any]]:
+    def evaluate_single(self, product_summary: str, actual_themes_used: List[str]) -> tuple[Dict[str, Any], Dict[str, Any]]:
         """
         Evaluate theme coverage for a single product summary.
         
-        Makes 6 parallel LLM calls to extract fragments for each SPACE theme.
+        Makes parallel LLM calls to extract fragments for each theme that was actually used
+        to create the product summary.
         
         Args:
             product_summary (str): The product summary text.
+            actual_themes_used (List[str]): List of themes actually used to create this product's summary.
             
         Returns:
             tuple: (metrics_dict, output_dict) where:
@@ -186,8 +202,9 @@ class ThemeCoverageFromPaperEvaluator:
                 - output_dict: yes_themes, no_themes, raw_llm_outputs
         """
         empty_output = {
+            "actual_themes_used": "[]",
             "yes_themes": "[]",
-            "no_themes": json.dumps(self.SPACE_6_THEMES),
+            "no_themes": json.dumps(actual_themes_used),
             "raw_llm_outputs": "{}"
         }
         
@@ -200,13 +217,22 @@ class ThemeCoverageFromPaperEvaluator:
                     "theme_coverage_recall": 0.0
                 }, empty_output
             
-            # Extract fragments for all 6 themes in parallel
+            if not actual_themes_used:
+                self.logger.warning("No themes specified for this product")
+                return {
+                    "theme_coverage_f1": 0.0,
+                    "theme_coverage_precision": 0.0,
+                    "theme_coverage_recall": 0.0
+                }, empty_output
+            
+            # Extract fragments for actual themes used in parallel
             raw_outputs = {}
             
-            with concurrent.futures.ThreadPoolExecutor(max_workers=6) as executor:
+            max_workers = len(actual_themes_used)  # Dynamic based on actual themes
+            with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
                 future_to_theme = {
                     executor.submit(self._extract_fragments_for_theme, product_summary, theme): theme
-                    for theme in self.SPACE_6_THEMES
+                    for theme in actual_themes_used
                 }
                 
                 for future in concurrent.futures.as_completed(future_to_theme):
@@ -231,15 +257,16 @@ class ThemeCoverageFromPaperEvaluator:
             # Convert to JSON strings for CSV storage
             yes_themes_json = json.dumps(yes_themes)
             no_themes_json = json.dumps(no_themes)
+            actual_themes_json = json.dumps(sorted(actual_themes_used))  # Store actual themes used
             raw_llm_outputs_json = json.dumps(raw_outputs, indent=2)
             
             # Calculate metrics
-            # Ground truth: all 6 SPACE themes should be present
-            true_set = set(self.SPACE_6_THEMES)
+            # Ground truth: themes actually used to create this product's summary
+            true_set = set(actual_themes_used)
             pred_set = set(yes_themes)
             
             # Build binary label vectors
-            all_themes = sorted(self.SPACE_6_THEMES)
+            all_themes = sorted(actual_themes_used)
             y_true = [1 if theme in true_set else 0 for theme in all_themes]
             y_pred = [1 if theme in pred_set else 0 for theme in all_themes]
             
@@ -258,6 +285,7 @@ class ThemeCoverageFromPaperEvaluator:
             }
             
             output_dict = {
+                "actual_themes_used": actual_themes_json,
                 "yes_themes": yes_themes_json,
                 "no_themes": no_themes_json,
                 "raw_llm_outputs": raw_llm_outputs_json
@@ -277,27 +305,38 @@ class ThemeCoverageFromPaperEvaluator:
 def calculate_theme_coverage_from_paper(product_summary_df: pd.DataFrame, config: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Calculate theme coverage using the paper's theme identification approach.
+    Uses only the themes that were actually used to create each product's summary.
+    Supports both SPACE (6 themes) and PeerSUM (5 themes) datasets.
     
     Args:
         product_summary_df (pd.DataFrame): DataFrame with columns:
-                                          productcode, data_type, product_summary
-        config (dict): Configuration dictionary
+                                          productcode, data_type, product_summary, theme (list of themes)
+        config (dict): Configuration dictionary (must include 'datasetname')
     
     Returns:
         tuple: (metrics_df, output_df) where:
             - metrics_df: DataFrame with columns (productcode, data_type, 
                          theme_coverage_f1, theme_coverage_precision, theme_coverage_recall)
             - output_df: DataFrame with columns (productcode, data_type, product_summary,
-                        yes_themes, no_themes, raw_llm_outputs)
+                        actual_themes_used, yes_themes, no_themes, raw_llm_outputs)
     """
     
+    # Get dataset name from config
+    dataset_name = config["datasetname"]
+    
+    # Validate that theme column exists
+    if 'theme' not in product_summary_df.columns:
+        raise ValueError("product_summary_df must contain 'theme' column with list of themes used per product")
+    
     print(f"\n{'='*60}")
-    print(f"📊 Computing Theme Coverage using Paper's Method (6 separate calls)")
+    print(f"📊 Computing Theme Coverage using Paper's Method (DYNAMIC per product)")
+    print(f"   Dataset: {dataset_name.upper()}")
+    print(f"   Using ACTUAL themes per product (not fixed theme count)")
     print(f"{'='*60}")
     
     # Initialize evaluator
-    model_name = config.get("theme_coverage_eval_model", "gpt-4o-mini")
-    evaluator = ThemeCoverageFromPaperEvaluator(model=model_name, max_retries=3)
+    model_name = config["theme_coverage_eval_model"]
+    evaluator = ThemeCoverageFromPaperEvaluator(model=model_name, dataset_name=dataset_name, max_retries=3)
     
     metrics_results = []
     output_results = []
@@ -306,8 +345,42 @@ def calculate_theme_coverage_from_paper(product_summary_df: pd.DataFrame, config
         productcode = row['productcode']
         data_type = row['data_type']
         product_summary = row['product_summary']
+        actual_themes_used = row['theme']
         
-        # Handle None/null values
+        # Convert to list if it's a numpy array, string, or other iterable
+        if isinstance(actual_themes_used, str):
+            import ast
+            try:
+                actual_themes_used = ast.literal_eval(actual_themes_used)
+            except Exception as e:
+                logger.error(f"Product {productcode}: Failed to parse theme string: {e}")
+                actual_themes_used = None
+        elif hasattr(actual_themes_used, '__iter__') and not isinstance(actual_themes_used, (list, str)):
+            # Convert numpy array or other iterable to list
+            actual_themes_used = list(actual_themes_used)
+        
+        # Handle None/empty themes
+        if not isinstance(actual_themes_used, list) or len(actual_themes_used) == 0:
+            logger.warning(f"Product {productcode} has no themes specified, setting all scores to 0")
+            metrics_results.append({
+                'productcode': productcode,
+                'data_type': data_type,
+                'theme_coverage_f1': 0.0,
+                'theme_coverage_precision': 0.0,
+                'theme_coverage_recall': 0.0
+            })
+            output_results.append({
+                'productcode': productcode,
+                'data_type': data_type,
+                'product_summary': product_summary,
+                'actual_themes_used': "[]",
+                'yes_themes': "[]",
+                'no_themes': "[]",
+                'raw_llm_outputs': "{}"
+            })
+            continue
+        
+        # Handle None/null product summary
         if pd.isna(product_summary) or product_summary is None:
             logger.warning(f"Product {productcode} has no product_summary, setting all scores to 0")
             metrics_results.append({
@@ -321,14 +394,15 @@ def calculate_theme_coverage_from_paper(product_summary_df: pd.DataFrame, config
                 'productcode': productcode,
                 'data_type': data_type,
                 'product_summary': None,
+                'actual_themes_used': json.dumps(actual_themes_used),
                 'yes_themes': "[]",
-                'no_themes': json.dumps(evaluator.SPACE_6_THEMES),
+                'no_themes': json.dumps(actual_themes_used),
                 'raw_llm_outputs': "{}"
             })
             continue
         
-        # Evaluate theme coverage
-        metrics, output = evaluator.evaluate_single(product_summary)
+        # Evaluate theme coverage with actual themes used
+        metrics, output = evaluator.evaluate_single(product_summary, actual_themes_used)
         
         metrics_results.append({
             'productcode': productcode,

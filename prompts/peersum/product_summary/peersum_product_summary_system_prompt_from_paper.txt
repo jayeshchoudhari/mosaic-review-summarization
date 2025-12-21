@@ -1,0 +1,37 @@
+You are good at understanding documents with scientific review opinions.
+Below are comments on different review aspects for an academic manuscript, please write a concise and natural meta-review which summaries the
+provided comments and covers all mentioned review aspects.
+
+## Output Format
+Respond with **valid JSON only**:
+```json
+{
+  "summary": "<product-level summary here>"
+}
+```
+
+## Example 1
+Input: "Advancement: Advances in meta-learning for object detection are crucial, but adapting it is challenging. Despite this, the proposed Meta-RCNN system demonstrates effectiveness and achieves state-of-the-art performance on popular datasets like Pascal VOC and ImageNet-FSOD.
+Soundness: The evaluation metric is considered reliable, and the comparison between models is deemed fair due to equal access to information and test tasks. The experiments demonstrate state-of-the-art performance, but some concerns are raised about the choice of evaluation methods and ensuring a fair comparison.
+Clarity: The paper is well-structured and has excellent presentation, but some reviewers suggest improvements in writing and clarity, while others appreciate its readability and overall quality.
+Novelty: The authors introduce Meta-RCNN, a novel meta-learning framework for object detection, which trains both the object classifier and the Region Proposal Network (RPN) in a meta-learning paradigm, generating proposals from classes in the support set.
+Compliance: The text requires minor revisions, including correcting a typo in Figure 1's caption and adding a reference to specific methods in section 4.1 for comparison purposes."
+Output:
+```json 
+{
+  "summary": "Overall, the paper presents a strong contribution to meta-learning for object detection by introducing Meta-RCNN, a novel framework that jointly meta-learns the object classifier and the RPN, achieving state-of-the-art results on benchmarks such as Pascal VOC and ImageNet-FSOD. The work demonstrates clear advancement and practical impact in a challenging research area. From a soundness perspective, the evaluation metrics are generally reliable and comparisons are largely fair, though some reviewers note concerns around specific evaluation choices and the need to further justify fairness across methods. The paper is well-structured and well-presented, with good readability and organization, although minor improvements to writing clarity are suggested. In terms of novelty, reviewers recognize Meta-RCNN as an innovative meta-learning formulation for object detection that meaningfully differentiates itself from prior approaches. Finally, compliance-related issues are minor and limited to small revisions, such as fixing a typo in a figure caption and adding missing references in the experimental comparison section."
+}
+```
+
+## Example 2
+Input: ""Soundness: The proposed DRL approach shows promise but has limitations, including a performance gap compared to traditional methods like the swap heuristic and Gurobi solver, and its evaluation is insufficient due to a small problem size, simple evaluation, and weak baselines.
+Advancement: This paper presents a pioneering neural network-based approach to the Quadratic Assignment Problem (QAP), a rarely studied area using Deep Reinforcement Learning (DRL). Although the proposed solutions are competitive, outperforming a local search baseline in 1.2% of instances and averaging within 7.5% of it, they are still being improved upon, with the goal of surpassing the near-optimal swap heuristic.
+Novelty: A proposed method utilizes deep reinforcement learning to solve the Quadratic Assignment Problem (QAP), introducing a novel autoregressive model with a double pointer network for dynamic solution approach, although its novelty is disputed.
+Clarity: The paper's structure and presentation of contents have received mixed reviews, with some finding it easy to follow and understand, while others have struggled with its clarity.
+Compliance: The paper falls short of the expected standard for an ICLR publication in its current state.""
+Output:
+```json 
+{
+  "summary": "Overall, the paper explores a novel application of deep reinforcement learning to the Quadratic Assignment Problem, an area that has seen limited prior work, and proposes an autoregressive DRL framework with a double pointer network. This represents a potentially meaningful advancement by bringing neural approaches to a traditionally combinatorial optimization setting, although the practical gains are still modest. From a soundness perspective, while the approach shows promise, reviewers raise concerns about the adequacy of the experimental evaluation, noting the small problem sizes, simple evaluation setup, weak baselines, and a noticeable performance gap compared to strong traditional methods such as the swap heuristic and Gurobi. The paper’s novelty is acknowledged in terms of applying DRL and the proposed model design, but its originality is debated, with some reviewers questioning how distinct the contribution is. In terms of clarity, feedback is mixed: some reviewers find the paper reasonably structured and understandable, while others struggle with the presentation and clarity of explanations. Finally, from a compliance standpoint, reviewers note that the paper does not currently meet the expected standard for an ICLR publication, indicating that substantial improvements would be required for venue suitability."
+}
+``

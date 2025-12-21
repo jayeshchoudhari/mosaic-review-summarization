@@ -17,18 +17,20 @@ class GEvalEvaluator:
     Uses LLM to evaluate what percentage of opinions in the summary are supported by source reviews.
     """
 
-    def __init__(self, model: str = "gpt-4o-mini", max_retries: int = 3):
+    def __init__(self, model: str = "gpt-4o-mini", dataset_name: str = "space", max_retries: int = 3):
         """
         Initialize the G-Eval evaluator.
 
         Args:
             model (str): LLM model to use for G-Eval evaluation.
+            dataset_name (str): Dataset name ('space' or 'peersum') to load appropriate prompts.
             max_retries (int): Maximum number of retries for parsing failures.
         """
         self.model = model
+        self.dataset_name = dataset_name
         self.max_retries = max_retries
         self.logger = logging.getLogger(__name__)
-        self.logger.info(f"GEvalEvaluator initialized with model: {model}")
+        self.logger.info(f"GEvalEvaluator initialized with model: {model}, dataset: {dataset_name}")
         
         # Initialize OpenAI client
         self.client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
@@ -39,13 +41,22 @@ class GEvalEvaluator:
     def _load_prompts(self):
         """Load system and user prompts for G-Eval evaluation."""
         try:
-            with open('prompts/space_dataset/evaluation/space_geval_system_prompt.txt', 'r', encoding='utf-8') as f:
+            # Determine prompt directory based on dataset
+            if self.dataset_name == 'space':
+                prompt_base_path = 'prompts/space/evaluation'
+            else:  # peersum
+                prompt_base_path = 'prompts/peersum/evaluation'
+            
+            system_prompt_path = f'{prompt_base_path}/{self.dataset_name}_geval_system_prompt.txt'
+            user_prompt_path = f'{prompt_base_path}/{self.dataset_name}_geval_user_prompt.txt'
+            
+            with open(system_prompt_path, 'r', encoding='utf-8') as f:
                 self.system_prompt = f.read()
-            with open('prompts/space_dataset/evaluation/space_geval_user_prompt.txt', 'r', encoding='utf-8') as f:
+            with open(user_prompt_path, 'r', encoding='utf-8') as f:
                 self.user_prompt_template = f.read()
-            self.logger.info("G-Eval prompts loaded successfully")
+            self.logger.info(f"G-Eval prompts loaded successfully for dataset: {self.dataset_name}")
         except Exception as e:
-            self.logger.error(f"Failed to load G-Eval prompts: {e}")
+            self.logger.error(f"Failed to load G-Eval prompts for dataset {self.dataset_name}: {e}")
             self.system_prompt = None
             self.user_prompt_template = None
 
@@ -184,7 +195,7 @@ class GEvalEvaluator:
             return None
 
 
-def calculate_geval(product_summary_df: pd.DataFrame, space_all_reviews_df: pd.DataFrame, config: dict) -> pd.DataFrame:
+def calculate_geval(product_summary_df: pd.DataFrame, all_reviews_df: pd.DataFrame, config: dict, dataset_name: str) -> pd.DataFrame:
     """
     Calculate G-Eval scores for product summaries.
     
@@ -194,9 +205,10 @@ def calculate_geval(product_summary_df: pd.DataFrame, space_all_reviews_df: pd.D
     Args:
         product_summary_df (pd.DataFrame): DataFrame with columns:
                                           productcode, data_type, product_summary
-        space_all_reviews_df (pd.DataFrame): DataFrame with columns:
-                                            productcode, all_source_reviews
+        all_reviews_df (pd.DataFrame): DataFrame with columns:
+                                      productcode, all_source_reviews
         config (dict): Configuration dictionary with geval_model parameter
+        dataset_name (str): Dataset name ('space' or 'peersum')
     
     Returns:
         pd.DataFrame: DataFrame with columns:
@@ -204,12 +216,12 @@ def calculate_geval(product_summary_df: pd.DataFrame, space_all_reviews_df: pd.D
     """
     
     print(f"\n{'='*60}")
-    print(f"📊 Computing G-Eval Scores")
+    print(f"📊 Computing G-Eval Scores for {dataset_name.upper()}")
     print(f"{'='*60}")
     
     # Validate productcode overlap
     product_codes_summary = set(product_summary_df['productcode'].unique())
-    product_codes_reviews = set(space_all_reviews_df['productcode'].unique())
+    product_codes_reviews = set(all_reviews_df['productcode'].unique())
     
     if product_codes_summary != product_codes_reviews:
         missing_in_reviews = product_codes_summary - product_codes_reviews
@@ -223,7 +235,7 @@ def calculate_geval(product_summary_df: pd.DataFrame, space_all_reviews_df: pd.D
     # Merge dataframes
     merged_df = pd.merge(
         product_summary_df[['productcode', 'data_type', 'product_summary']],
-        space_all_reviews_df[['productcode', 'all_source_reviews']],
+        all_reviews_df[['productcode', 'all_source_reviews']],
         on='productcode',
         how='inner'
     )
@@ -232,7 +244,7 @@ def calculate_geval(product_summary_df: pd.DataFrame, space_all_reviews_df: pd.D
     
     # Initialize evaluator
     model_name = config["geval_model"]
-    evaluator = GEvalEvaluator(model=model_name, max_retries=3)
+    evaluator = GEvalEvaluator(model=model_name, dataset_name=dataset_name, max_retries=3)
     
     results = []
     
@@ -264,6 +276,8 @@ def calculate_geval(product_summary_df: pd.DataFrame, space_all_reviews_df: pd.D
         results.append({
             'productcode': productcode,
             'data_type': data_type,
+            'product_summary': product_summary,
+            'all_source_reviews': all_source_reviews,
             'geval_score': geval_score
         })
         

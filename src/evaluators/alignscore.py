@@ -153,57 +153,30 @@ class AlignScoreEvaluator:
             return [0.0] * len(sources)
 
 
-def calculate_alignscore(product_summary_df, space_golden_summary_df, space_all_reviews_df, checkpoint_path):
+def calculate_alignscore(product_summary_df, golden_summary_df, all_reviews_df, checkpoint_path, dataset_name):
     """
     Calculate AlignScore-R and AlignScore-M for product summaries.
+    Supports both SPACE and PeerSUM datasets.
     
     - AlignScore-R: Factual consistency between product_summary and source reviews
-    - AlignScore-M: Mean AlignScore between product_summary and 3 golden summary versions
+    - AlignScore-M: AlignScore between product_summary and golden summary (v1 for SPACE, single for PeerSUM)
     
     Args:
         product_summary_df (pd.DataFrame): DataFrame with columns:
                                           productcode, data_type, product_summary
-        space_golden_summary_df (pd.DataFrame): DataFrame with columns:
-                                               productcode, golden_summary (dict with v1, v2, v3)
-        space_all_reviews_df (pd.DataFrame): DataFrame with columns:
-                                            productcode, all_source_reviews (concatenated source reviews)
+        golden_summary_df (pd.DataFrame): DataFrame with columns:
+                                         productcode, golden_summary
+                                         - SPACE: golden_summary is dict with v1, v2, v3
+                                         - PeerSUM: golden_summary is string
+        all_reviews_df (pd.DataFrame): DataFrame with columns:
+                                       productcode, all_source_reviews (concatenated source reviews)
         checkpoint_path (str): Path to AlignScore model checkpoint
+        dataset_name (str): Dataset name ('space' or 'peersum')
     
     Returns:
         pd.DataFrame: DataFrame with columns:
                      productcode, data_type, alignscore_r, alignscore_m
     """
-    
-    # Validate productcode overlap
-    # product_codes_summary = set(product_summary_df['productcode'].unique())
-    # product_codes_golden = set(space_golden_summary_df['productcode'].unique())
-    # product_codes_reviews = set(space_all_reviews_df['productcode'].unique())
-    
-    # if product_codes_summary != product_codes_golden or product_codes_summary != product_codes_reviews:
-    #     missing_in_golden = product_codes_summary - product_codes_golden
-    #     missing_in_summary = product_codes_golden - product_codes_summary
-    #     missing_in_reviews = product_codes_summary - product_codes_reviews
-    #     missing_reviews_in_summary = product_codes_reviews - product_codes_summary
-        
-    #     error_msg = []
-    #     if missing_in_golden:
-    #         error_msg.append(f"Product codes in summary but not in golden: {missing_in_golden}")
-    #     if missing_in_summary:
-    #         error_msg.append(f"Product codes in golden but not in summary: {missing_in_summary}")
-    #     if missing_in_reviews:
-    #         error_msg.append(f"Product codes in summary but not in reviews: {missing_in_reviews}")
-    #     if missing_reviews_in_summary:
-    #         error_msg.append(f"Product codes in reviews but not in summary: {missing_reviews_in_summary}")
-        
-    #     raise ValueError(
-    #         f"Productcode mismatch between dataframes!\n"
-    #         f"Summary has {len(product_codes_summary)} products, "
-    #         f"Golden has {len(product_codes_golden)} products, "
-    #         f"Reviews has {len(product_codes_reviews)} products.\n"
-    #         + "\n".join(error_msg)
-    #     )
-    
-    # print(f"✅ Productcode validation passed: {len(product_codes_summary)} products match perfectly")
     
     # Initialize AlignScore evaluator
     print(f"🔄 Loading AlignScore model from checkpoint: {checkpoint_path}")
@@ -218,13 +191,13 @@ def calculate_alignscore(product_summary_df, space_golden_summary_df, space_all_
     # Merge dataframes on productcode
     merged_df = pd.merge(
         product_summary_df[['productcode', 'data_type', 'product_summary']],
-        space_golden_summary_df[['productcode', 'golden_summary']],
+        golden_summary_df[['productcode', 'golden_summary']],
         on='productcode',
         how='inner'
     )
     merged_df = pd.merge(
         merged_df,
-        space_all_reviews_df[['productcode', 'all_source_reviews']],
+        all_reviews_df[['productcode', 'all_source_reviews']],
         on='productcode',
         how='inner'
     )
@@ -254,37 +227,43 @@ def calculate_alignscore(product_summary_df, space_golden_summary_df, space_all_
     alignscore_r_scores = evaluator.compute_alignscore(sources_r, claims_r)
     
     print(f"\n{'='*60}")
-    print(f"📊 Computing AlignScore-M (Product vs Golden Summaries)")
+    print(f"📊 Computing AlignScore-M (Product vs Golden Summary)")
+    print(f"   Dataset: {dataset_name}")
     print(f"{'='*60}")
     
-    # Prepare data for AlignScore-M (need to compute 3 times for v1, v2, v3)
+    # Prepare data for AlignScore-M
     alignscore_m_scores = []
+    golden_refs = []  # Store golden references for output
     
     for idx, row in merged_df.iterrows():
         product_summary = row['product_summary']
-        golden_summary_dict = row['golden_summary']
+        golden_summary_data = row['golden_summary']
         
         # Handle None/null product summary
         if pd.isna(product_summary) or product_summary is None:
             alignscore_m_scores.append(0.0)
+            golden_refs.append(None)
             continue
         
-        # Compute AlignScore for each golden version
-        version_scores = []
+        # Get golden summary based on dataset
+        if dataset_name == 'space':
+            # SPACE format: dict with v1, v2, v3 - use v1 only
+            golden_ref = golden_summary_data.get('v1')
+        else:
+            # PeerSUM format: direct string
+            golden_ref = golden_summary_data
         
-        for version in ['v1', 'v2', 'v3']:
-            if version not in golden_summary_dict:
-                continue
-            
-            golden_summary = golden_summary_dict[version]
-            
-            # Compute single score
-            score = evaluator.compute_alignscore([golden_summary], [product_summary])[0]
-            version_scores.append(score)
+        # Handle missing golden summary
+        if not golden_ref or pd.isna(golden_ref):
+            print(f"⚠️  WARNING: Product {row['productcode']} has no golden summary, setting AlignScore-M to 0")
+            alignscore_m_scores.append(0.0)
+            golden_refs.append(None)
+            continue
         
-        # Take mean of the 3 golden versions
-        mean_alignscore_m = sum(version_scores) / len(version_scores) if version_scores else 0.0
-        alignscore_m_scores.append(mean_alignscore_m)
+        # Compute AlignScore-M against single golden reference
+        score = evaluator.compute_alignscore([golden_ref], [product_summary])[0]
+        alignscore_m_scores.append(score)
+        golden_refs.append(golden_ref)
     
     # Construct results dataframe
     results = []
@@ -292,6 +271,9 @@ def calculate_alignscore(product_summary_df, space_golden_summary_df, space_all_
         results.append({
             'productcode': row['productcode'],
             'data_type': row['data_type'],
+            'product_summary': row['product_summary'],
+            'golden_summary': golden_refs[idx],
+            'all_source_reviews': row['all_source_reviews'],
             'alignscore_r': alignscore_r_scores[idx],
             'alignscore_m': alignscore_m_scores[idx]
         })

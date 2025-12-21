@@ -142,7 +142,6 @@ def process_review_iteration(review_text, iteration, system_prompt, user_prompt,
     except json.JSONDecodeError:
         raise ValueError(f"Invalid JSON response in iteration {iteration}: {output}")
 
-    print("review_data_json: ", review_data_json)
     model_output_list = extract_non_null_categories(review_data_json)
     filtered_non_null_data_json = filter_non_null_categories(review_data_json)
 
@@ -463,20 +462,35 @@ def run_step1_pipeline(
 # Main execution
 if __name__ == "__main__":
     # Load data
-    reviews_data = pd.read_parquet(valohai.inputs("space_all_reviews").path())
+    reviews_data = pd.read_parquet(valohai.inputs("data_all_reviews").path())
     reviews_data = reviews_data.rename(columns = {'reviewid' : 'userreviewid'})
     print("Shape of input data before filtering", reviews_data.shape)
+    reviews_data = reviews_data[reviews_data['data_type'] == 'test']
+    print("Shape of input data after filtering", reviews_data.shape)
+    # reviews_data = reviews_data.sample(n=20, random_state=42)
     # reviews_data = reviews_data[reviews_data['productcode'].isin(['100585', '100597'])]
     # print("Shape of input data after filtering", reviews_data.shape)
 
+    dataset_name = valohai.parameters("datasetname").value
+    model_name = valohai.parameters("modelname").value
+
     # Read prompts
-    with open('prompts/space_dataset/theme_extraction/space_final_theme_extraction_system_prompt_v1.txt', 'r', encoding='utf-8') as f:
+    # with open('prompts/space_dataset/theme_extraction/space_final_theme_extraction_system_prompt_v1.txt', 'r', encoding='utf-8') as f:
+    #     system_prompt_v1 = f.read()
+    # with open('prompts/space_dataset/theme_extraction/space_final_theme_extraction_system_prompt_v2.txt', 'r', encoding='utf-8') as f:
+    #     system_prompt_v2 = f.read()
+    # with open('prompts/space_dataset/theme_extraction/space_final_theme_extraction_system_prompt_v3.txt', 'r', encoding='utf-8') as f:
+    #     system_prompt_v3 = f.read()
+    # with open('prompts/space_dataset/theme_extraction/space_final_theme_extraction_user_prompt.txt', 'r', encoding='utf-8') as f:
+    #     user_prompt = f.read()
+
+    with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_final_theme_extraction_system_prompt_v1.txt', 'r', encoding='utf-8') as f:
         system_prompt_v1 = f.read()
-    with open('prompts/space_dataset/theme_extraction/space_final_theme_extraction_system_prompt_v2.txt', 'r', encoding='utf-8') as f:
+    with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_final_theme_extraction_system_prompt_v2.txt', 'r', encoding='utf-8') as f:
         system_prompt_v2 = f.read()
-    with open('prompts/space_dataset/theme_extraction/space_final_theme_extraction_system_prompt_v3.txt', 'r', encoding='utf-8') as f:
+    with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_final_theme_extraction_system_prompt_v3.txt', 'r', encoding='utf-8') as f:
         system_prompt_v3 = f.read()
-    with open('prompts/space_dataset/theme_extraction/space_final_theme_extraction_user_prompt.txt', 'r', encoding='utf-8') as f:
+    with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_final_theme_extraction_user_prompt.txt', 'r', encoding='utf-8') as f:
         user_prompt = f.read()
 
     # Calculate cost
@@ -522,9 +536,9 @@ if __name__ == "__main__":
         full_model_name = config['system_prompt_model_list'][0]
         model_name_only = full_model_name.split('/')[-1] if '/' in full_model_name else full_model_name
         model_name_safe = model_name_only.replace('-', '_')
-        step1_save_path = valohai.outputs().path(f'step1_review_outputs_{model_name_safe}.parquet')
+        step1_save_path = valohai.outputs().path(f'extract_final_themes_output_{model_name}_{dataset_name}.parquet')
         step1_df.to_parquet(step1_save_path, index=False)
-        create_alias(step1_save_path, f'step1_review_outputs_{model_name_safe}_current')
+        create_alias(step1_save_path, f'extract_final_themes_output_{model_name}_{dataset_name}_current')
     else:
         print("No successful reviews to save!")
 

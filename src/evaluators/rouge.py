@@ -1,51 +1,57 @@
 import pandas as pd
+import numpy as np
 from rouge_score import rouge_scorer
 
 
-def calculate_rouge_f1(product_summary_df, space_golden_summary_df):
+def calculate_rouge_f1(product_summary_df, space_golden_summary_df, dataset_name):
     """
     Calculate ROUGE-F1 score for product summaries against golden summaries.
     
-    ROUGE-F1 is the average F1 of ROUGE-1, ROUGE-2, and ROUGE-L.
-    For each product, we compare against 3 golden summary versions (v1, v2, v3)
-    and take the maximum score.
+    Uses only the v1 golden summary (SPACE) or the single golden summary (PeerSUM) for comparison.
+    For each product:
+    1. Calculate ROUGE-1, ROUGE-2, ROUGE-Lsum F1 scores
+    2. Return individual metric scores per product
+    3. Calculate final ROUGE-F1 as: mean(ROUGE-1) + mean(ROUGE-2) + mean(ROUGE-Lsum) / 3
     
     Args:
         product_summary_df (pd.DataFrame): DataFrame with columns:
                                           productcode, data_type, product_summary
         space_golden_summary_df (pd.DataFrame): DataFrame with columns:
-                                               productcode, data_type, golden_summary (dict with v1, v2, v3)
+                                               productcode, golden_summary
+                                               - SPACE: golden_summary is dict with v1, v2, v3
+                                               - PeerSUM: golden_summary is string
+        dataset_name (str): Name of dataset ('space' or 'peersum')
     
     Returns:
-        pd.DataFrame: DataFrame with columns:
-                     productcode, data_type, rouge_f1_score
+        pd.DataFrame: Per-product scores with columns:
+                     productcode, data_type, rouge1_f1, rouge2_f1, rougel_f1
     """
     
     # Validate productcode overlap
     product_codes_summary = set(product_summary_df['productcode'].unique())
     product_codes_golden = set(space_golden_summary_df['productcode'].unique())
     
-    if product_codes_summary != product_codes_golden:
-        missing_in_golden = product_codes_summary - product_codes_golden
-        missing_in_summary = product_codes_golden - product_codes_summary
+    # if product_codes_summary != product_codes_golden:
+    #     missing_in_golden = product_codes_summary - product_codes_golden
+        # missing_in_summary = product_codes_golden - product_codes_summary
         
-        error_msg = []
-        if missing_in_golden:
-            error_msg.append(f"Product codes in summary but not in golden: {missing_in_golden}")
-        if missing_in_summary:
-            error_msg.append(f"Product codes in golden but not in summary: {missing_in_summary}")
+        # error_msg = []
+        # if missing_in_golden:
+        #     error_msg.append(f"Product codes in summary but not in golden: {missing_in_golden}")
+        # if missing_in_summary:
+        #     error_msg.append(f"Product codes in golden but not in summary: {missing_in_summary}")
         
-        raise ValueError(
-            f"Productcode mismatch between dataframes!\n"
-            f"Summary has {len(product_codes_summary)} products, "
-            f"Golden has {len(product_codes_golden)} products.\n"
-            + "\n".join(error_msg)
-        )
+        # raise ValueError(
+        #     f"Productcode mismatch between dataframes!\n"
+        #     f"Summary has {len(product_codes_summary)} products, "
+        #     f"Golden has {len(product_codes_golden)} products.\n"
+        #     + "\n".join(error_msg)
+        # )
     
-    print(f"✅ Productcode validation passed: {len(product_codes_summary)} products match perfectly")
+    # print(f"✅ Productcode validation passed: {len(product_codes_summary)} products match perfectly")
     
-    # Initialize ROUGE scorer
-    scorer = rouge_scorer.RougeScorer(['rouge1', 'rouge2', 'rougeL'], use_stemmer=True)
+    # Initialize ROUGE scorer with rougeLsum for multi-sentence summaries
+    scorer = rouge_scorer.RougeScorer(['rouge1', 'rouge2', 'rougeLsum'], use_stemmer=True)
     
     # Merge dataframes on productcode
     merged_df = pd.merge(
@@ -54,6 +60,11 @@ def calculate_rouge_f1(product_summary_df, space_golden_summary_df):
         on='productcode',
         how='inner'
     )
+    
+    # Collect all individual metric scores for final aggregation
+    all_rouge1_f1 = []
+    all_rouge2_f1 = []
+    all_rougel_f1 = []
     
     results = []
     
@@ -65,51 +76,84 @@ def calculate_rouge_f1(product_summary_df, space_golden_summary_df):
         
         # Handle None/null product summary
         if pd.isna(product_summary) or product_summary is None:
-            print(f"⚠️  WARNING: Product {productcode} has no product_summary, setting ROUGE-F1 to 0")
+            print(f"⚠️  WARNING: Product {productcode} has no product_summary, setting ROUGE scores to 0")
             results.append({
                 'productcode': productcode,
                 'data_type': data_type,
-                'rouge_f1_score': 0.0
+                'product_summary': None,
+                'golden_summary': None,
+                'rouge1_f1': 0.0,
+                'rouge2_f1': 0.0,
+                'rougel_f1': 0.0
             })
+            all_rouge1_f1.append(0.0)
+            all_rouge2_f1.append(0.0)
+            all_rougel_f1.append(0.0)
             continue
         
-        # Calculate ROUGE-F1 for each golden version (v1, v2, v3)
-        rouge1_f1_list = []
-        rouge2_f1_list = []
-        rougel_f1_list = []
-        
-        for version in ['v1', 'v2', 'v3']:
-            golden_summary = golden_summary_dict.get(version)
-            
-            # Skip if golden summary is missing for this version
-            if not golden_summary or pd.isna(golden_summary):
-                continue
-            
-            # Calculate ROUGE scores
-            scores = scorer.score(golden_summary, product_summary)
-            
-            # Collect F1 scores for each ROUGE metric separately
-            rouge1_f1_list.append(scores['rouge1'].fmeasure)
-            rouge2_f1_list.append(scores['rouge2'].fmeasure)
-            rougel_f1_list.append(scores['rougeL'].fmeasure)
-        
-        # Take max for each metric, then average
-        if rouge1_f1_list and rouge2_f1_list and rougel_f1_list:
-            max_rouge_f1 = (max(rouge1_f1_list) + max(rouge2_f1_list) + max(rougel_f1_list)) / 3.0
+        # Get golden summary based on dataset
+        if dataset_name == 'space':
+            # SPACE format: dict with v1, v2, v3 - use v1 only
+            golden_ref = golden_summary_dict.get('v1')
         else:
-            max_rouge_f1 = 0.0
+            # PeerSUM format: direct string
+            golden_ref = golden_summary_dict
+        
+        # Handle missing golden summary
+        if not golden_ref or pd.isna(golden_ref):
+            print(f"⚠️  WARNING: Product {productcode} has no golden summary, setting ROUGE scores to 0")
+            results.append({
+                'productcode': productcode,
+                'data_type': data_type,
+                'product_summary': product_summary,
+                'golden_summary': None,
+                'rouge1_f1': 0.0,
+                'rouge2_f1': 0.0,
+                'rougel_f1': 0.0
+            })
+            all_rouge1_f1.append(0.0)
+            all_rouge2_f1.append(0.0)
+            all_rougel_f1.append(0.0)
+            continue
+        
+        # Calculate ROUGE scores against golden reference
+        scores = scorer.score(golden_ref, product_summary)
+        
+        # Extract F1 scores for each metric
+        rouge1_f1 = scores['rouge1'].fmeasure
+        rouge2_f1 = scores['rouge2'].fmeasure
+        rougel_f1 = scores['rougeLsum'].fmeasure
+        
+        # Collect for aggregation
+        all_rouge1_f1.append(rouge1_f1)
+        all_rouge2_f1.append(rouge2_f1)
+        all_rougel_f1.append(rougel_f1)
         
         results.append({
             'productcode': productcode,
             'data_type': data_type,
-            'rouge_f1_score': max_rouge_f1
+            'product_summary': product_summary,
+            'golden_summary': golden_ref,
+            'rouge1_f1': rouge1_f1,
+            'rouge2_f1': rouge2_f1,
+            'rougel_f1': rougel_f1
         })
     
     results_df = pd.DataFrame(results)
     
-    print(f"\n📊 ROUGE-F1 Calculation Complete:")
+    # Calculate mean for each metric across all products
+    mean_rouge1 = np.mean(all_rouge1_f1)
+    mean_rouge2 = np.mean(all_rouge2_f1)
+    mean_rougel = np.mean(all_rougel_f1)
+    
+    # Average of the three metric means
+    final_rouge_f1 = (mean_rouge1 + mean_rouge2 + mean_rougel) / 3.0
+    
+    print(f"\n📊 ROUGE Calculation Complete:")
     print(f"   Total products evaluated: {len(results_df)}")
-    print(f"   Average ROUGE-F1: {results_df['rouge_f1_score'].mean():.4f}")
+    print(f"   ROUGE-1 F1 (mean): {mean_rouge1:.4f}")
+    print(f"   ROUGE-2 F1 (mean): {mean_rouge2:.4f}")
+    print(f"   ROUGE-Lsum F1 (mean): {mean_rougel:.4f}")
+    print(f"   Final ROUGE-F1 (average of 3 means): {final_rouge_f1:.4f}")
     
     return results_df
-

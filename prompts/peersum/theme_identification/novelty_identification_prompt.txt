@@ -1,0 +1,13 @@
+You are good at understanding documents with scientific review opinions.
+Below is a scientific meta-review for an academic manuscript, please extract fragments that are related to Novelty of the research work.
+
+Definition of Novelty:
+Opinions about the originality and innovation of the work. This includes whether the paper introduces genuinely new ideas, formulations, methods, architectures, datasets, or theoretical insights, and how distinct it is from prior or state‑of‑the‑art work. It covers phrases such as “novel contribution,” “incremental,” or “already known.” Do not use Novelty when a comment mainly evaluates the importance or practical impact of the work rather than how new it is; those belong to Advancement.
+
+Final extracted fragments (follow the format above in different lines and if no resulted fragments just output "No related fragments")
+
+## Example 1
+Input: This paper presents a quantum CNN algorithm that has the potential to offer exponential speedup over classical CNNs, providing faster and noise-robust performance, particularly in processing large inputs or speeding up image-related tasks. Although the impact of this work is debated, the authors demonstrate a promising approach with theoretical analysis showing superiority over classical CNNs in terms of speed and noise robustness. The experiments show quick convergence to a high accuracy model, but concerns have been raised about the testing procedure, stability of the learning process, and completeness of experimental details. The authors acknowledge the need for clearer explanations and a more intuitive introduction to quantum concepts to facilitate understanding for a non-expert audience and commit to revising the presentation and formatting issues. Minor compliance-related issues, such as correcting the title, will also be addressed.
+
+Output:
+This paper presents a quantum CNN algorithm that has the potential to offer exponential speedup over classical CNNs, providing faster and noise-robust performance, particularly in processing large inputs or speeding up image-related tasks

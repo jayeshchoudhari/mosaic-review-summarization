@@ -1,0 +1,2 @@
+Input: {product_summary}
+Output:

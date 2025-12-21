@@ -510,17 +510,26 @@ if __name__ == "__main__":
         - Category-level parallelization (up to 20 categories per review simultaneously)
     """
     # Load step 1 output data
-    step1_data = pd.read_parquet(valohai.inputs("step1_output").path())
+    step1_data = pd.read_parquet(valohai.inputs("validationinput").path())
     print(f"Loaded step 1 data with {len(step1_data)} reviews")
     # step1_data = step1_data.sample(n=20, random_state=42)
     # print("Shape of input data after filtering", step1_data.shape)
 
+    dataset_name = valohai.parameters("datasetname").value
+    model_name = valohai.parameters("modelname").value
+
     # Read validation prompts and category definitions
-    with open('prompts/space_dataset/theme_extraction/space_validation_system_prompt.txt', 'r', encoding='utf-8') as f:
+    # with open('prompts/space_dataset/theme_extraction/space_validation_system_prompt.txt', 'r', encoding='utf-8') as f:
+    #     validate_system_prompt_with_icl_v2 = f.read()
+    # with open('prompts/space_dataset/theme_extraction/space_validation_user_prompt.txt', 'r', encoding='utf-8') as f:
+    #     validate_user_prompt_v1 = f.read()
+    # with open('prompts/space_dataset/space_theme_definitions.txt', 'r', encoding='utf-8') as f:
+    #     category_definition_dict = json.load(f)
+    with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_validation_system_prompt.txt', 'r', encoding='utf-8') as f:
         validate_system_prompt_with_icl_v2 = f.read()
-    with open('prompts/space_dataset/theme_extraction/space_validation_user_prompt.txt', 'r', encoding='utf-8') as f:
+    with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_validation_user_prompt.txt', 'r', encoding='utf-8') as f:
         validate_user_prompt_v1 = f.read()
-    with open('prompts/space_dataset/theme_definitions.txt', 'r', encoding='utf-8') as f:
+    with open(f'prompts/{dataset_name}/{dataset_name}_theme_definitions.txt', 'r', encoding='utf-8') as f:
         category_definition_dict = json.load(f)
 
     # Run step 2 pipeline (synchronous)
@@ -541,9 +550,9 @@ if __name__ == "__main__":
     full_model_name = config['validate_prompt_model']
     model_name_only = full_model_name.split('/')[-1] if '/' in full_model_name else full_model_name
     model_name_safe = model_name_only.replace('-', '_')
-    final_save_path = valohai.outputs().path(f'llm_prompt_output_step2_{model_name_safe}.parquet')
+    final_save_path = valohai.outputs().path(f'validation_output_{model_name}_{dataset_name}.parquet')
     final_df.to_parquet(final_save_path, index=False)
-    create_alias(final_save_path, f'llm_prompt_output_step2_{model_name_safe}_current')
+    create_alias(final_save_path, f'validation_output_{model_name}_{dataset_name}_current')
 
     # Save token summary for step 2
     token_summary_data = [{"call_type": "step 2", **overall_step_2_summary}]

@@ -84,9 +84,25 @@
     command:
       - pip install -r requirements/extract_final_themes_req.txt
       - python src/extract_final_themes.py {parameters}
+    parameters:
+      - name: datasetname
+        optional: false
+        type: string
+        default: peersum
+      - name: modelname
+        optional: false
+        type: string
+        default: llama_3.1_70b
+      - name: vhdatasetname
+        optional: false
+        type: string
+        default: peersum_test_all_reviews
+        # default: space_all_reviews
     inputs:
-      - name: space_all_reviews
-        default: datum://space_all_reviews
+      - name: data_all_reviews
+        # default: datum://peersum_all_reviews
+        default: datum://{parameter:vhdatasetname} # this is coming from Lapata's paper
+        #   default: datum://space_all_reviews
         optional: false
 
 - step:
@@ -96,10 +112,23 @@
     command:
       - pip install -r requirements/extract_final_themes_req.txt
       - python src/llm_output_validation.py {parameters}
+    parameters:
+      - name: datasetname
+        optional: false
+        type: string
+        default: peersum
+      - name: modelname
+        optional: false
+        type: string
+        default: llama_3.1_70b
+      - name: extractfinalthemesoutput
+        optional: false
+        type: string
+        default: extract_final_themes_output_llama_3.1_70b_peersum_current
     inputs:
-      - name: step1_output
+      - name: validationinput
         # default: datum://step1_review_outputs_current
-        default: datum://step1_review_outputs_meta_llama_3.1_70b_instruct_turbo_current
+        default: datum://{parameter:extractfinalthemesoutput}
         optional: false
 
 - step:
@@ -109,10 +138,23 @@
     command:
       - pip install -r requirements/extract_final_themes_req.txt
       - python src/process_llm_output_post_validation.py {parameters}
+    parameters:
+      - name: datasetname
+        optional: false
+        type: string
+        default: peersum
+      - name: modelname
+        optional: false
+        type: string
+        default: llama_3.1_70b
+      - name: validationoutput
+        optional: false
+        type: string
+        default: validation_output_llama_3.1_70b_peersum_current
     inputs:
-      - name: step2_output
+      - name: process_llm_input
         # default: datum://llm_prompt_output_step2_current
-        default: datum://llm_prompt_output_step2_meta_llama_3.1_70b_instruct_turbo_current
+        default: datum://{parameter:validationoutput}
         optional: false
 
 ########################################################
@@ -128,12 +170,23 @@
     inputs:
       - name: theme_extraction_output
         # default: datum://theme_extraction_output_current # this is gpt 4.1 model output
-        default: datum://theme_extraction_output_meta_llama_3.1_70b_instruct_turbo_current # this is llama 3.1 70B model output
+        # default: datum://theme_extraction_output_meta_llama_3.1_70b_instruct_turbo_current # this is llama 3.1 70B model output
+        # default: datum://absa_output_llama_3.1_70b_peersum_current
+        # default: datum://absa_output_llama_3.1_70b_space_current
+        # default: datum://absa_output_gpt_4.1_peersum_current
+        default: datum://absa_output_gpt_4.1_space_current
         optional: false
-      - name: model_name
+    parameters:
+      - name: datasetname
         optional: false
         type: string
-        default: llama_3.1_70b
+        # default: peersum
+        default: space
+      - name: modelname
+        optional: false
+        type: string
+        # default: llama_3.1_70b
+        default: gpt_4.1
 
 - step:
     name: theme-level-summary
@@ -142,13 +195,26 @@
     command:
       - pip install -r requirements/create_summary_req.txt
       - python src/theme_level_summary.py {parameters}
+    parameters:
+      - name: datasetname
+        optional: false
+        type: string
+        default: peersum
+      - name: modelname
+        optional: false
+        type: string
+        default: llama_3.1_70b
     inputs:
       - name: opinion_clustering_no_cluster
-        default: datum://opinion_clustering_no_cluster_current
-        optional: true
+        # default: datum://opinion_clustering_no_cluster_llama_3.1_70b_peersum_current
+        # default: datum://opinion_clustering_no_cluster_llama_3.1_70b_space_current
+        default: datum://opinion_clustering_no_cluster_gpt_4.1_space_current
+        optional: false
       - name: opinion_clustering_with_cluster
-        default: datum://opinion_clustering_with_cluster_current
-        optional: true
+        # default: datum://opinion_clustering_with_cluster_llama_3.1_70b_peersum_current
+        # default: datum://opinion_clustering_with_cluster_llama_3.1_70b_space_current
+        default: datum://opinion_clustering_with_cluster_gpt_4.1_space_current
+        optional: false
 
 - step:
     name: product-level-summary
@@ -157,18 +223,29 @@
     command:
       - pip install -r requirements/create_summary_req.txt
       - python src/product_level_summary.py {parameters}
+    parameters:
+      - name: datasetname
+        optional: false
+        type: string
+        default: peersum
+      - name: modelname
+        optional: false
+        type: string
+        default: llama_3.1_70b
     inputs:
       # - name: theme_extraction_output
       #   default: datum://theme_extraction_output_current
       #   optional: false
       - name: theme_summary
-        default: datum://product_theme_summary_parquet_current
+        default: datum://product_theme_summary_llama_3.1_70b_peersum_current
+        # default: datum://product_theme_summary_llama_3.1_70b_space_current
         optional: false
 
 - step:
     name: product-summary-evaluation
     image: pytorch/pytorch:1.13.1-cuda11.6-cudnn8-runtime
     environment: r6i-8xlarge
+    # environment: g5-xlarge
     command:
       - apt-get update && apt-get install -y git
       # Create a virtual environment (highly recommended)
@@ -178,23 +255,174 @@
       - pip install --force-reinstall "httpx==0.27.2" # to resolve an error with openai
       - python3 -m spacy download en_core_web_sm
       - python src/product_summary_evaluation.py {parameters}
+    parameters:
+      - name: datasetname
+        optional: false
+        type: string
+        default: peersum
+      - name: modelname
+        optional: false
+        type: string
+        default: llama_3.1_70b
+      - name: goldendatasetname
+        optional: false
+        type: string
+        # default: space_golden_summary
+        default: peersum_golden_summary
+      - name: publicdatasetname
+        optional: false
+        type: string
+        default: peersum_test_all_reviews
+        # default: space_all_reviews
     inputs:
       - name: product_summary
-        default: datum://product_summary_parquet_current
+        default: datum://product_summary_llama_3.1_70b_peersum_current
         optional: false
       - name: model
         default: model://alignscore-large-v2/1
         optional: false
-      - name: space_golden_summary
-        default: datum://space_golden_summary
+      - name: golden_summary
+        default: datum://{parameter:goldendatasetname}
         optional: false
-      - name: space_all_reviews
-        default: datum://space_all_reviews
+      - name: data_all_reviews
+        default: datum://{parameter:publicdatasetname}
         optional: false
+
+########################################################
+## Steps for evaluating precision, recall and f1 for Peersum dataset using ground truth
+########################################################
+
+- step:
+    name: peersum_extract-final-themes
+    image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
+    environment: r6i-xlarge
+    command:
+      - pip install -r requirements/extract_final_themes_req.txt
+      - python src/extract_final_themes.py {parameters}
+    parameters:
+      - name: datasetname
+        optional: false
+        type: string
+        default: peersum
+      - name: modelname
+        optional: false
+        type: string
+        default: llama_3.1_70b
+      - name: vhdatasetname
+        optional: false
+        type: string
+        default: peersum_subset
+    inputs:
+      - name: data_all_reviews
+        default: datum://{parameter:vhdatasetname} # this is coming from Lapata's paper
+        optional: false
+
+- step:
+    name: peersum_llm-output-validation
+    image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
+    environment: r6i-xlarge
+    command:
+      - pip install -r requirements/extract_final_themes_req.txt
+      - python src/llm_output_validation.py {parameters}
+    parameters:
+      - name: datasetname
+        optional: false
+        type: string
+        default: peersum
+      - name: modelname
+        optional: false
+        type: string
+        default: llama_3.1_70b
+      - name: extractfinalthemesoutput
+        optional: false
+        type: string
+        default: extract_final_themes_output_llama_3.1_70b_peersum_current
+    inputs:
+      - name: validationinput
+        default: datum://{parameter:extractfinalthemesoutput}
+        optional: false
+
+- step:
+    name: peersum_process-llm-output-post-validation
+    image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
+    environment: r6i-xlarge
+    command:
+      - pip install -r requirements/extract_final_themes_req.txt
+      - python src/process_llm_output_post_validation.py {parameters}
+    parameters:
+      - name: datasetname
+        optional: false
+        type: string
+        default: peersum
+      - name: modelname
+        optional: false
+        type: string
+        default: llama_3.1_70b
+      - name: validationoutput
+        optional: false
+        type: string
+        default: validation_output_llama_3.1_70b_peersum_current
+    inputs:
+      - name: process_llm_input
+        default: datum://{parameter:validationoutput}
+        optional: false
+
+
 
 ########################################################
 ## Pipelines
 ########################################################
+
+- pipeline:
+    name: peersum_extract-absa-output-subset-reviews
+    nodes:
+      - name: peersum_extract-final-themes
+        type: execution
+        step: peersum_extract-final-themes
+      
+      - name: peersum_llm-output-validation
+        type: execution
+        step: peersum_llm-output-validation
+        override:
+          inputs:
+            - name: validationinput
+      
+      - name: peersum_process-llm-output-post-validation
+        type: execution
+        step: peersum_process-llm-output-post-validation
+        override:
+          inputs:
+            - name: process_llm_input
+    
+    edges:
+      ### Define the data dependencies between steps
+      - [peersum_extract-final-themes.output.extract_final_themes_output_llama_3.1_70b_peersum.parquet, peersum_llm-output-validation.input.validationinput]
+      # - [peersum_extract-final-themes.output.extract_final_themes_output_llama_3.1_70b_space.parquet, llm-output-validation.input.validationinput]
+      - [peersum_llm-output-validation.output.validation_output_llama_3.1_70b_peersum.parquet, peersum_process-llm-output-post-validation.input.process_llm_input]
+      # - [peersum_llm-output-validation.output.validation_output_llama_3.1_70b_space.parquet, process-llm-output-post-validation.input.process_llm_input]
+    
+    # Pipeline parameters
+    parameters:
+      # Shared parameters
+      - name: datasetname
+        targets:
+          - peersum_extract-final-themes.parameters.datasetname
+          - peersum_llm-output-validation.parameters.datasetname
+          - process-llm-output-post-validation.parameters.datasetname
+        default: peersum
+      - name: modelname
+        targets:
+          - peersum_extract-final-themes.parameters.modelname
+          - peersum_llm-output-validation.parameters.modelname
+          - peersum_process-llm-output-post-validation.parameters.modelname
+        default: llama_3.1_70b
+      - name: vhdatasetname
+        targets:
+          - peersum_extract-final-themes.parameters.vhdatasetname
+        default: peersum_subset
+
+########################################################
+
 - pipeline:
     name: extract-absa-output-all-reviews
     nodes:
@@ -207,25 +435,46 @@
         step: llm-output-validation
         override:
           inputs:
-            - name: step1_output
+            - name: validationinput
       
       - name: process-llm-output-post-validation
         type: execution
         step: process-llm-output-post-validation
         override:
           inputs:
-            - name: step2_output
+            - name: process_llm_input
     
     edges:
       ### Define the data dependencies between steps
-      
-      # extract-final-themes > validate-llm-output
-      # - [prompting-llm-for-extracting-final-themes.output.step1_review_outputs.parquet, llm-output-validation.input.step1_output]
-      - [prompting-llm-for-extracting-final-themes.output.step1_review_outputs_Meta_Llama_3.1_70B_Instruct_Turbo.parquet, llm-output-validation.input.step1_output]
-      
-      # validate-llm-output > process-validated-output
-      # - [llm-output-validation.output.llm_prompt_output_step2.parquet, process-llm-output-post-validation.input.step2_output]
-      - [llm-output-validation.output.llm_prompt_output_step2_Meta_Llama_3.1_70B_Instruct_Turbo.parquet, process-llm-output-post-validation.input.step2_output]
+      # - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_llama_3.1_70b_peersum.parquet, llm-output-validation.input.validationinput]
+      # - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_llama_3.1_70b_space.parquet, llm-output-validation.input.validationinput]
+      - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_gpt_4.1_space.parquet, llm-output-validation.input.validationinput]
+      # - [llm-output-validation.output.validation_output_llama_3.1_70b_peersum.parquet, process-llm-output-post-validation.input.process_llm_input]
+      # - [llm-output-validation.output.validation_output_llama_3.1_70b_space.parquet, process-llm-output-post-validation.input.process_llm_input]
+      - [llm-output-validation.output.validation_output_gpt_4.1_space.parquet, process-llm-output-post-validation.input.process_llm_input]
+    
+    # Pipeline parameters
+    parameters:
+      # Shared parameters
+      - name: datasetname
+        targets:
+          - prompting-llm-for-extracting-final-themes.parameters.datasetname
+          - llm-output-validation.parameters.datasetname
+          - process-llm-output-post-validation.parameters.datasetname
+        # default: peersum
+        default: space
+      - name: modelname
+        targets:
+          - prompting-llm-for-extracting-final-themes.parameters.modelname
+          - llm-output-validation.parameters.modelname
+          - process-llm-output-post-validation.parameters.modelname
+        # default: llama_3.1_70b
+        default: gpt_4.1
+      - name: vhdatasetname
+        targets:
+          - prompting-llm-for-extracting-final-themes.parameters.vhdatasetname
+        # default: peersum_test_all_reviews
+        default: space_all_reviews
 
 #----------------------------------------------------
 #------- [PIPELINE] Review Summary Pipeline ---------
@@ -236,32 +485,58 @@
       - name: theme-level-summary
         type: execution
         step: theme-level-summary
-        # Reads from datums (opinion_clustering_no_cluster or opinion_clustering_with_cluster based on config)
+        override:
+          inputs:
+            - name: opinion_clustering_no_cluster
+              default: datum://opinion_clustering_no_cluster_llama_3.1_70b_peersum_current
+              # default: datum://opinion_clustering_no_cluster_llama_3.1_70b_space_current
+              # default: datum://opinion_clustering_no_cluster_gpt_4.1_space_current
+            - name: opinion_clustering_with_cluster
+              default: datum://opinion_clustering_with_cluster_llama_3.1_70b_peersum_current
+              # default: datum://opinion_clustering_with_cluster_llama_3.1_70b_space_current
+              # default: datum://opinion_clustering_with_cluster_gpt_4.1_space_current
       
       - name: product-level-summary
         type: execution
         step: product-level-summary
-        override:
-          inputs:
-            # - name: theme_extraction_output
-            - name: theme_summary
       
       - name: product-summary-evaluation
         type: execution
         step: product-summary-evaluation
         override:
           inputs:
-            - name: product_summary
             - name: model
               default: model://alignscore-large-v2/1
-            # - name: space_golden_summary
-            # - name: space_all_reviews
     
     edges:
-      ### Define the data dependencies between steps
-      
-      # theme-level-summary > product-level-summary
-      - [theme-level-summary.output.product_theme_summary.parquet, product-level-summary.input.theme_summary]
-      
-      # product-level-summary > product-summary-evaluation
-      - [product-level-summary.output.product_summary.parquet, product-summary-evaluation.input.product_summary]
+      - [theme-level-summary.output.product_theme_summary_llama_3.1_70b_peersum.parquet, product-level-summary.input.theme_summary]
+      # - [theme-level-summary.output.product_theme_summary_llama_3.1_70b_space.parquet, product-level-summary.input.theme_summary]
+      - [product-level-summary.output.product_summary_llama_3.1_70b_peersum.parquet, product-summary-evaluation.input.product_summary]
+      # - [product-level-summary.output.product_summary_llama_3.1_70b_space.parquet, product-summary-evaluation.input.product_summary]
+    
+    parameters:
+      # Shared parameters
+      - name: datasetname
+        targets:
+          - theme-level-summary.parameters.datasetname
+          - product-level-summary.parameters.datasetname
+          - product-summary-evaluation.parameters.datasetname
+        default: peersum
+        # default: space
+      - name: modelname
+        targets:
+          - theme-level-summary.parameters.modelname
+          - product-level-summary.parameters.modelname
+          - product-summary-evaluation.parameters.modelname
+        default: llama_3.1_70b
+        # default: gpt_4.1
+      - name: goldendatasetname
+        targets:
+          - product-summary-evaluation.parameters.goldendatasetname
+        default: peersum_golden_summary
+        # default: space_golden_summary
+      - name: publicdatasetname
+        targets:
+          - product-summary-evaluation.parameters.publicdatasetname
+        default: peersum_test_all_reviews
+        # default: space_all_reviews

@@ -69,7 +69,7 @@ def process_step2_data():
     logger.info("Starting data processing step...")
     
     # Load step2 output data
-    step2_data = pd.read_parquet(valohai.inputs("step2_output").path())
+    step2_data = pd.read_parquet(valohai.inputs("process_llm_input").path())
     logger.info(f"Loaded step2 data with shape: {step2_data.shape}")
     logger.info(f"Columns in step2 data: {list(step2_data.columns)}")
     
@@ -152,6 +152,9 @@ if __name__ == "__main__":
     try:
         # Load config
         config = get_config()
+
+        dataset_name = valohai.parameters("datasetname").value
+        model_name = valohai.parameters("modelname").value
         
         # Process the data
         processed_data = process_step2_data()
@@ -163,13 +166,13 @@ if __name__ == "__main__":
             full_model_name = config['system_prompt_model_list'][0]
             model_name_only = full_model_name.split('/')[-1] if '/' in full_model_name else full_model_name
             model_name_safe = model_name_only.replace('-', '_')
-            output_path = valohai.outputs().path(f'theme_extraction_output_{model_name_safe}.parquet')
+            output_path = valohai.outputs().path(f'absa_output_{model_name}_{dataset_name}.parquet')
             processed_data.to_parquet(output_path, index=False)
             logger.info(f"Processed data saved to: {output_path}")
             
             # Create alias for downstream steps
-            create_alias(output_path, f'theme_extraction_output_{model_name_safe}_current')
-            logger.info(f"Created alias: theme_extraction_output_{model_name_safe}_current")
+            create_alias(output_path, f'absa_output_{model_name}_{dataset_name}_current')
+            logger.info(f"Created alias: absa_output_{model_name}_{dataset_name}_current")
             
             logger.info(f"Processing complete! Extracted {len(processed_data)} theme entries from step2 data.")
         else:

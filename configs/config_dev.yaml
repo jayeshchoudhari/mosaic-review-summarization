@@ -6,23 +6,23 @@ cost_per_1m_output_tokens: 0.6
 max_daily_cost: 60 # daily cost shouldn't exceed this
 
 # Step 1: Theme extraction (3 iterations, same provider for all)
-system_prompt_provider: 'togetherai'  # or 'openai'
-system_prompt_model_list: ["meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo"]
+# system_prompt_provider: 'togetherai'  # or 'openai'
+# system_prompt_model_list: ["meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo"]
 # system_prompt_model_list: ["meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"]
 
 # Step 2: Validation (can be different provider)
-validate_prompt_provider: 'togetherai'  # or 'openai'
-validate_prompt_model: "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo"
+# validate_prompt_provider: 'togetherai'  # or 'openai'
+# validate_prompt_model: "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo"
 # validate_prompt_model: "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"
 
 # Example OpenAI configuration (commented out):
-# system_prompt_provider: 'openai'
+system_prompt_provider: 'openai'
 # system_prompt_model_list: ["gpt-4o-2024-05-13", "gpt-4o-2024-05-13", "gpt-4o-2024-05-13"]
-# system_prompt_model_list: ["gpt-4.1", "gpt-4.1", "gpt-4o-mini-2024-07-18"]
+system_prompt_model_list: ["gpt-4.1", "gpt-4.1", "gpt-4o-mini-2024-07-18"]
 # system_prompt_model_list: ["gpt-4o-mini-2024-07-18", "gpt-4o-mini-2024-07-18", "gpt-4o-mini-2024-07-18"]
-# validate_prompt_provider: 'openai'
+validate_prompt_provider: 'openai'
 # validate_prompt_model: "gpt-4o-2024-05-13"
-# validate_prompt_model: "gpt-4.1"
+validate_prompt_model: "gpt-4.1"
 # validate_prompt_model: "gpt-4o-mini-2024-07-18"
 
 num_iterations_word_count_less_than_30: 2
@@ -37,20 +37,20 @@ cluster_selection_epsilon: 0.05
 diversity: 0.3
 min_opinions_threshold_for_clustering: 20
 
-skip_opinion_clustering_flag: 1
+skip_opinion_clustering_flag: 0
 
 top_6_theme_as_per_space_dataset: True
 count_themes_used_for_product_summary: 6
-opinion_count_to_generate_theme_summary: 5
+# opinion_count_to_generate_theme_summary: 5
 
 # models
-theme_summary_provider: 'openai'
-theme_summary_model: 'gpt-4o-2024-05-13'
+# theme_summary_provider: 'openai'
+# theme_summary_model: 'gpt-4o-2024-05-13'
 # theme_summary_model: 'gpt-4.1-mini-2025-04-14'
 # # theme_summary_model: 'gpt-4.1'
 # # theme_summary_model: 'gpt-4o-mini-2024-07-18'
-product_summary_provider: 'openai'
-product_summary_model: 'gpt-4o-2024-05-13'
+# product_summary_provider: 'openai'
+# product_summary_model: 'gpt-4o-2024-05-13'
 # product_summary_model: 'gpt-4.1-mini-2025-04-14'
 # # product_summary_model: 'gpt-4o-mini-2024-07-18'
 # product_summary_model: 'gpt-4.1'
@@ -65,11 +65,11 @@ theme_coverage_eval_model: 'gpt-4o-2024-05-13'
 geval_model: 'gpt-4o-2024-05-13'
 
 
-# theme_summary_provider: 'togetherai'  # or 'togetherai'
-# theme_summary_model: 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo'
+theme_summary_provider: 'togetherai'  # or 'togetherai'
+theme_summary_model: 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo'
 # theme_summary_model: 'meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo'
-# product_summary_provider: 'togetherai'  # or 'togetherai'
-# product_summary_model: 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo'
+product_summary_provider: 'togetherai'  # or 'togetherai'
+product_summary_model: 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo'
 # product_summary_model: 'meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo'
 
 #######################################################

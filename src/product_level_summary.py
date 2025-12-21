@@ -78,7 +78,7 @@ def summarize_product_summary_parallel(df, system_prompt, user_prompt, max_threa
         
         for attempt in range(max_retries):
             try:
-                user_prompt_formatted = user_prompt.format(placeholder=theme_summary_text)
+                user_prompt_formatted = user_prompt.format(placeholder=theme_summary_with_theme_names)
                 _, raw_output, token_usage_this_call = llm_model_call(system_prompt, user_prompt_formatted, config["product_summary_model"], config["product_summary_provider"])
                 
                 if raw_output is None:
@@ -136,6 +136,9 @@ product_theme_summary = pd.read_parquet(valohai.inputs("theme_summary").path())
 print("Shape of input data", product_theme_summary.shape)
 # product_theme_summary = product_theme_summary[product_theme_summary['theme'].isin(['Cleanliness', 'Rooms', 'Location', 'Staff & Service', 'Food', 'Building & Facilities'])]
 
+dataset_name = valohai.parameters("datasetname").value
+model_name = valohai.parameters("modelname").value
+
 # a product could have more than 10 themes
 # select top n themes based on the unique opinion count
 select_top_theme_prod = product_theme_summary.groupby(['productcode', 'theme'], as_index=False).agg({'opinion_count' : 'max'})
@@ -158,9 +161,14 @@ theme_list_prod_level = product_theme_summary_subset.groupby("productcode", as_i
 
 # Read prompts
 # with open('prompts/space_dataset/product_summary/space_product_summary_system_prompt.txt', 'r', encoding='utf-8') as f:
-with open('prompts/space_dataset/product_summary/space_product_summary_system_prompt_from_paper.txt', 'r', encoding='utf-8') as f:
+# with open('prompts/space_dataset/product_summary/space_product_summary_system_prompt_from_paper.txt', 'r', encoding='utf-8') as f:
+#     system_prompt = f.read()
+# with open('prompts/space_dataset/product_summary/space_product_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
+#     user_prompt = f.read()
+
+with open(f'prompts/{dataset_name}/product_summary/{dataset_name}_product_summary_system_prompt_from_paper.txt', 'r', encoding='utf-8') as f:
     system_prompt = f.read()
-with open('prompts/space_dataset/product_summary/space_product_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
+with open(f'prompts/{dataset_name}/product_summary/{dataset_name}_product_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
     user_prompt = f.read()
 
 product_summary_df = summarize_product_summary_parallel(product_theme_summary_subset, system_prompt, user_prompt)
@@ -181,6 +189,6 @@ product_summary_df_save_path_csv = valohai.outputs().path('product_summary.csv')
 product_summary_df.to_csv(product_summary_df_save_path_csv, index=False)
 create_alias(product_summary_df_save_path_csv, 'product_summary_csv_current')
 
-product_summary_df_save_path_parquet = valohai.outputs().path('product_summary.parquet')
+product_summary_df_save_path_parquet = valohai.outputs().path(f'product_summary_{model_name}_{dataset_name}.parquet')
 product_summary_df.to_parquet(product_summary_df_save_path_parquet, index=False)
-create_alias(product_summary_df_save_path_parquet, 'product_summary_parquet_current')
+create_alias(product_summary_df_save_path_parquet, f'product_summary_{model_name}_{dataset_name}_current')

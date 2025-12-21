@@ -1,0 +1,18 @@
+You are good at understanding documents with scientific review opinions.
+Below is a scientific meta-review for an academic manuscript, please extract fragments that are related to Soundness of the research work.
+
+Definition of Soundness:
+Opinions about the technical correctness, methodological validity, and strength of evidence. This includes the appropriateness of the methodology, experimental design and baselines, correctness and rigor of theory or proofs, quality of analysis, reliability of results, and whether claims are adequately supported. Use Soundness when reviewers say things like “experiments are flawed,” “evidence is convincing,” “claims are oversold,” or “proofs are not rigorous.” Do not use Soundness when the comment is mainly about readability or organization; those belong to Clarity.
+
+Final extracted fragments (follow the format above in different lines and if no resulted fragments just output "No related fragments")
+
+## Example 1
+Input: The paper proposes to use the mirror descent algorithm for the binary network. It is easy to read. However, novelty over ProxQuant is somehow limited.
+The theoretical analysis is weak, in that there is no analysis on the convergence and neither how to choose the projection for mirror mapping construction.
+Experimental results can also be made more convincing, by adding comparisons with bigger datasets, STOA networks, and ablation study to demonstrate
+why mirror descent is better than proximal gradient descent in this application
+
+Output:
+The theoretical analysis is weak, in that there is no analysis on the convergence and neither how to choose the projection for mirror mapping construction.
+Experimental results can also be made more convincing, by adding comparisons with bigger datasets, STOA networks, and ablation study to demonstrate
+why mirror descent is better than proximal gradient descent in this application.

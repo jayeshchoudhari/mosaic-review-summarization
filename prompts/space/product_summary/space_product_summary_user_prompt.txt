@@ -1,0 +1,3 @@
+Carefully analyze all the aspect/theme summaries and create a balanced summary as per the given guidelines.
+Input: {placeholder}
+Output: 

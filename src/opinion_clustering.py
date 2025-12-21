@@ -345,6 +345,9 @@ print("Shape of input data", review_themes_data.shape)
 review_themes_data = review_themes_data[~(review_themes_data['theme'].isin(['Other', '']))]
 print("Shape of input data after removing Other and empty themes", review_themes_data.shape)
 
+dataset_name = valohai.parameters("datasetname").value
+model_name = valohai.parameters("modelname").value
+
 # Group by ProductCode and theme to calculate sentiment statistics
 sentiment_stats = review_themes_data.groupby(['productcode', 'theme']).agg({
     'sentiment': [
@@ -370,9 +373,9 @@ review_themes_data = review_themes_data[['productcode', 'data_type', 'theme', 'o
 print("💾 Saving non-clustered version...")
 opinions_df_no_cluster = review_themes_data.copy()
 opinions_df_no_cluster['clustering_performed'] = False
-opinions_df_no_cluster_path = valohai.outputs().path('opinion_clustering_no_cluster.parquet')
+opinions_df_no_cluster_path = valohai.outputs().path(f'opinion_clustering_no_cluster_{model_name}_{dataset_name}.parquet')
 opinions_df_no_cluster.to_parquet(opinions_df_no_cluster_path, index=False)
-create_alias(opinions_df_no_cluster_path, 'opinion_clustering_no_cluster_current')
+create_alias(opinions_df_no_cluster_path, f'opinion_clustering_no_cluster_{model_name}_{dataset_name}_current')
 print(f"✅ Saved non-clustered version: {opinions_df_no_cluster.shape}")
 
 # Always perform clustering and save clustered version
@@ -555,12 +558,9 @@ create_alias(opinion_mapping_df_path_parquet, 'opinion_mapping_current')
 
 # Save clustered version as separate file
 # model_name = 'llama_3.1_70B'
-opinions_df_with_cluster_path = valohai.outputs().path(
-    'opinion_clustering_with_cluster.parquet'
-)
-model_name = valohai.parameters("model_name").value
+opinions_df_with_cluster_path = valohai.outputs().path(f'opinion_clustering_with_cluster_{model_name}_{dataset_name}.parquet')
 opinions_df_final.to_parquet(opinions_df_with_cluster_path, index=False)
-alias_name = f"{model_name}_opinion_clustering_with_cluster_current"
+alias_name = f"opinion_clustering_with_cluster_{model_name}_{dataset_name}_current"
 create_alias(opinions_df_with_cluster_path, alias_name)
 print(f"✅ Saved clustered version ({model_name}): {opinions_df_final.shape}")
 

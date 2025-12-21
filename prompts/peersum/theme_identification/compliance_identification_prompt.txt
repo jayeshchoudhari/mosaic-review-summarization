@@ -1,0 +1,13 @@
+You are good at understanding documents with scientific review opinions.
+Below is a scientific review for an academic manuscript, please extract fragments that are related to Compliance of the research work.
+
+Definition of Compliance:
+Opinions about the paper’s adherence to venue policies, ethical standards, and procedural guidelines. This includes fit to the venue’s scope, anonymity violations, missing ethics approvals, data/privacy or consent issues, non‑compliance in user studies, citation or formatting requirements, and other policy‑level concerns. Do not use Compliance for the scientific quality of methods or experiments (Soundness) or for the importance of the contribution (Advancement).
+
+Final extracted fragments (follow the format above in different lines and if no resulted fragments just output "No related fragments")
+
+## Example 1
+Input: The paper presents a promising subsampling method, SSS, which demonstrates exceptional performance and wide applicability across various tasks and datasets, outperforming recent methods and baselines, particularly at low subsampling rates. The proposed two-stage subsampling method is considered efficient and widely applicable, with a novel set-based formalism that generalizes to various tasks. However, concerns are raised about the method's generalizability and empirical significance due to the lack of theoretical justification and limited experiments on simple datasets. Additionally, some reviewers question the technical novelty of the work, suggesting that the core method may not be significantly innovative. The paper's writing and presentation are clear, but minor improvements to the ordering of paragraphs and figures are suggested for better readability. Finally, the paper's current state falls short of the expected standards for ICLR, requiring revisions to meet the expected quality.
+
+Output:
+Finally, the paper's current state falls short of the expected standards for ICLR, requiring revisions to meet the expected quality.
