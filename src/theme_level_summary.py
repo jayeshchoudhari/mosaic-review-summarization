@@ -230,6 +230,8 @@ else:
 
 # review_themes_data = review_themes_data.sample(n=20, random_state=42)
 print("Shape of input data", review_themes_data.shape)
+review_themes_data = review_themes_data[review_themes_data['sentiment'].isin(['positive', 'negative'])]
+print("Shape of input data after filtering for positive and negative sentiments", review_themes_data.shape)
 
 dataset_name = valohai.parameters("datasetname").value
 model_name = valohai.parameters("modelname").value

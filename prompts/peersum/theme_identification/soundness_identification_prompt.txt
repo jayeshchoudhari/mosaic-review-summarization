@@ -7,12 +7,7 @@ Opinions about the technical correctness, methodological validity, and strength 
 Final extracted fragments (follow the format above in different lines and if no resulted fragments just output "No related fragments")
 
 ## Example 1
-Input: The paper proposes to use the mirror descent algorithm for the binary network. It is easy to read. However, novelty over ProxQuant is somehow limited.
-The theoretical analysis is weak, in that there is no analysis on the convergence and neither how to choose the projection for mirror mapping construction.
-Experimental results can also be made more convincing, by adding comparisons with bigger datasets, STOA networks, and ablation study to demonstrate
-why mirror descent is better than proximal gradient descent in this application
+Input: This paper presents a pioneering neural network-based approach to the Quadratic Assignment Problem (QAP) using Deep Reinforcement Learning (DRL), achieving competitive results and laying groundwork for future improvements. Although the proposed method shows promise, it has limitations, including a performance gap compared to traditional methods and insufficient experimental evaluation. The novelty of the approach is also disputed. The paper's structure and content presentation have received mixed reviews, with some finding it clear and others struggling to follow. To meet the expected standard for an ICLR publication, the paper requires improvement in terms of soundness, clarity, and overall quality.
 
 Output:
-The theoretical analysis is weak, in that there is no analysis on the convergence and neither how to choose the projection for mirror mapping construction.
-Experimental results can also be made more convincing, by adding comparisons with bigger datasets, STOA networks, and ablation study to demonstrate
-why mirror descent is better than proximal gradient descent in this application.
+Although the proposed method shows promise, it has limitations, including a performance gap compared to traditional methods and insufficient experimental evaluation

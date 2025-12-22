@@ -7,11 +7,8 @@ Opinions about the significance and concrete contributions of the work in advanc
 Final extracted fragments (follow the format above in different lines and if no resulted fragments just output "No related fragments")
 
 ## Example 1
-Input: This paper theoretically studied one of the fundamental issue in CycleGAN (recently gained much attention for image-to-image translation). The
-authors analyze the space of exact and approximated solutions under automorphisms. Reviewers mostly agree with theoretical value of the paper. Some
-concerns on practical values are also raised, e.g., limited or no-surprising experimental results. In overall, I think this is a boarderline paper. But,
-I am a bit toward acceptance as the theoretical contribution is solid, and potentially beneficial to many future works on unpaired image-to-image translation.
+Input: This paper proposes a novel approach called laconic classification to evaluate and compare the performance of diverse image classifiers, focusing on the amount of information required for accurate classifications. While the idea of approaching the classification problem from an information-theoretic perspective is intriguing and offers possibilities for exploration, the execution falls short in terms of clarity, with the methods for comparing humans and DNNs being unclear and confusing. The analysis suggests a correlation between accurate classification and laconic classification, but the experiments fail to convincingly support existing approaches, and a more mathematical framework is needed to demonstrate the reliability of the proposed method. The significance of the results in understanding human-machine perception differences is also questioned. Overall, the paper presents a unique perspective, but requires further development and refinement to fully realize its potential.
 
 Output:
-Reviewers mostly agree with theoretical value of the paper.
-the theoretical contribution is solid, and potentially beneficial to many future works on unpaired image-to-image translation.
+offers possibilities for exploration
+The significance of the results in understanding human-machine perception differences is also questioned

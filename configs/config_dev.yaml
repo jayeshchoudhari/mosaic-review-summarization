@@ -41,7 +41,7 @@ skip_opinion_clustering_flag: 0
 
 top_6_theme_as_per_space_dataset: True
 count_themes_used_for_product_summary: 6
-# opinion_count_to_generate_theme_summary: 5
+# opinion_count_to_generate_theme_summary: 1
 
 # models
 # theme_summary_provider: 'openai'
