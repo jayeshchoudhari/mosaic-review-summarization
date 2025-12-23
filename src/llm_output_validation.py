@@ -28,7 +28,7 @@ else:
     if model == "gpt-4o-2024-05-13":
         MAX_WORKERS = 1  # Conservative for GPT-4o to avoid 503 error
     else:
-        MAX_WORKERS = 400  # OpenAI can handle higher concurrency
+        MAX_WORKERS = 200  # OpenAI can handle higher concurrency
 
 # Setup logger
 logging.basicConfig(
@@ -303,7 +303,7 @@ def process_single_review_validation(review_data, category_definition_dict, vali
         
         # Handle case when there are no validation tasks (empty categories)
         if len(validation_tasks) > 0:
-            with ThreadPoolExecutor(max_workers=min(len(validation_tasks), 1)) as executor:  # Limit per-review parallelism
+            with ThreadPoolExecutor(max_workers=min(len(validation_tasks), 20)) as executor:  # Limit per-review parallelism
                 futures = {}
                 provider = config['validate_prompt_provider']
                 for validation_item in validation_tasks:
@@ -523,18 +523,21 @@ if __name__ == "__main__":
     model_name = valohai.parameters("modelname").value
 
     # Read validation prompts and category definitions
-    # with open('prompts/space_dataset/theme_extraction/space_validation_system_prompt.txt', 'r', encoding='utf-8') as f:
-    #     validate_system_prompt_with_icl_v2 = f.read()
-    # with open('prompts/space_dataset/theme_extraction/space_validation_user_prompt.txt', 'r', encoding='utf-8') as f:
-    #     validate_user_prompt_v1 = f.read()
-    # with open('prompts/space_dataset/space_theme_definitions.txt', 'r', encoding='utf-8') as f:
-    #     category_definition_dict = json.load(f)
-    with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_validation_system_prompt.txt', 'r', encoding='utf-8') as f:
-        validate_system_prompt_with_icl_v2 = f.read()
-    with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_validation_user_prompt.txt', 'r', encoding='utf-8') as f:
-        validate_user_prompt_v1 = f.read()
-    with open(f'prompts/{dataset_name}/{dataset_name}_theme_definitions.txt', 'r', encoding='utf-8') as f:
-        category_definition_dict = json.load(f)
+    if dataset_name == 'peersum_annotated':
+        with open('prompts/peersum/final_theme_extraction/peersum_validation_system_prompt.txt', 'r', encoding='utf-8') as f:
+            validate_system_prompt_with_icl_v2 = f.read()
+        with open('prompts/peersum/final_theme_extraction/peersum_validation_user_prompt.txt', 'r', encoding='utf-8') as f:
+            validate_user_prompt_v1 = f.read()
+        with open('prompts/peersum/peersum_theme_definitions.txt', 'r', encoding='utf-8') as f:
+            category_definition_dict = json.load(f)
+    else:
+        with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_validation_system_prompt.txt', 'r', encoding='utf-8') as f:
+            validate_system_prompt_with_icl_v2 = f.read()
+        with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_validation_user_prompt.txt', 'r', encoding='utf-8') as f:
+            validate_user_prompt_v1 = f.read()
+        with open(f'prompts/{dataset_name}/{dataset_name}_theme_definitions.txt', 'r', encoding='utf-8') as f:
+            category_definition_dict = json.load(f)
+    
 
     # Run step 2 pipeline (synchronous)
     final_results, overall_step_2_summary = run_step2_pipeline(

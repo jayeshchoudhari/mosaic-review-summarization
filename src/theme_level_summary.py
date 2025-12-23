@@ -324,10 +324,16 @@ print(f"   Unique themes (total): {review_themes_data_final['theme'].nunique()}"
 print(f"   Unique product x theme combinations: {review_themes_data_final.groupby(['productcode', 'theme']).ngroups}")
 print(f"{'='*60}\n")
 
-with open(f'prompts/{dataset_name}/theme_summary/{dataset_name}_theme_summary_system_prompt_from_paper.txt', 'r', encoding='utf-8') as f:
-    system_prompt = f.read()
-with open(f'prompts/{dataset_name}/theme_summary/{dataset_name}_theme_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
-    user_prompt = f.read()
+if dataset_name == 'peersum_annotated':
+    with open('prompts/peersum/theme_summary/peersum_theme_summary_system_prompt_from_paper.txt', 'r', encoding='utf-8') as f:
+        system_prompt = f.read()
+    with open('prompts/peersum/theme_summary/peersum_theme_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
+        user_prompt = f.read()
+else:
+    with open(f'prompts/{dataset_name}/theme_summary/{dataset_name}_theme_summary_system_prompt_from_paper.txt', 'r', encoding='utf-8') as f:
+        system_prompt = f.read()
+    with open(f'prompts/{dataset_name}/theme_summary/{dataset_name}_theme_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
+        user_prompt = f.read()
 
 # Set max_threads based on provider to handle TogetherAI server overload
 max_threads = 32 if config["theme_summary_provider"] == "togetherai" else 64

@@ -27,7 +27,7 @@ if config['system_prompt_provider'] == 'togetherai':
 else:
     model = config['system_prompt_model_list'][0]
     if model == "gpt-4o-2024-05-13":
-        MAX_WORKERS = 10  # Conservative for GPT-4o to avoid 503 error
+        MAX_WORKERS = 5  # Conservative for GPT-4o to avoid 503 error
     else:
         MAX_WORKERS = 400  # OpenAI can handle higher concurrency
 
@@ -486,14 +486,25 @@ if __name__ == "__main__":
     model_name = valohai.parameters("modelname").value
     print(f"Model name: {model_name}")
     
-    with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_final_theme_extraction_system_prompt_v1.txt', 'r', encoding='utf-8') as f:
-        system_prompt_v1 = f.read()
-    with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_final_theme_extraction_system_prompt_v2.txt', 'r', encoding='utf-8') as f:
-        system_prompt_v2 = f.read()
-    with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_final_theme_extraction_system_prompt_v3.txt', 'r', encoding='utf-8') as f:
-        system_prompt_v3 = f.read()
-    with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_final_theme_extraction_user_prompt.txt', 'r', encoding='utf-8') as f:
-        user_prompt = f.read()
+    if dataset_name == 'peersum_annotated':
+        with open('prompts/peersum/final_theme_extraction/peersum_final_theme_extraction_system_prompt_v1.txt', 'r', encoding='utf-8') as f:
+            system_prompt_v1 = f.read()
+        with open('prompts/peersum/final_theme_extraction/peersum_final_theme_extraction_system_prompt_v2.txt', 'r', encoding='utf-8') as f:
+            system_prompt_v2 = f.read()
+        with open('prompts/peersum/final_theme_extraction/peersum_final_theme_extraction_system_prompt_v3.txt', 'r', encoding='utf-8') as f:
+            system_prompt_v3 = f.read()
+        with open('prompts/peersum/final_theme_extraction/peersum_final_theme_extraction_user_prompt.txt', 'r', encoding='utf-8') as f:
+            user_prompt = f.read()
+    else:
+        with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_final_theme_extraction_system_prompt_v1.txt', 'r', encoding='utf-8') as f:
+            system_prompt_v1 = f.read()
+        with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_final_theme_extraction_system_prompt_v2.txt', 'r', encoding='utf-8') as f:
+            system_prompt_v2 = f.read()
+        with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_final_theme_extraction_system_prompt_v3.txt', 'r', encoding='utf-8') as f:
+            system_prompt_v3 = f.read()
+        with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_final_theme_extraction_user_prompt.txt', 'r', encoding='utf-8') as f:
+            user_prompt = f.read()
+        
 
     # Calculate cost
     total_cost = calculate_openai_cost(

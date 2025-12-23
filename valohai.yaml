@@ -173,7 +173,9 @@
         # default: datum://theme_extraction_output_meta_llama_3.1_70b_instruct_turbo_current # this is llama 3.1 70B model output
         # default: datum://absa_output_llama_3.1_70b_peersum_current
         # default: datum://absa_output_llama_3.1_70b_space_current
-        default: datum://absa_output_gpt_4.1_peersum_current
+        # default: datum://absa_output_gpt_4.1_peersum_current
+        # default: datum://absa_output_gpt_4o_space_current
+        default: datum://absa_output_gpt_4o_peersum_current
         # default: datum://absa_output_gpt_4.1_space_current
         optional: false
     parameters:
@@ -186,7 +188,7 @@
         optional: false
         type: string
         # default: llama_3.1_70b
-        default: gpt_4.1
+        default: gpt_4o
 
 - step:
     name: theme-level-summary
@@ -311,7 +313,7 @@
       - name: vhdatasetname
         optional: false
         type: string
-        default: peersum_subset
+        default: peersum_annotated_reviews
     inputs:
       - name: data_all_reviews
         default: datum://{parameter:vhdatasetname} # this is coming from Lapata's paper
@@ -353,7 +355,7 @@
       - name: datasetname
         optional: false
         type: string
-        default: peersum
+        default: peersum_annotated
       - name: modelname
         optional: false
         type: string
@@ -361,20 +363,103 @@
       - name: validationoutput
         optional: false
         type: string
-        default: validation_output_llama_3.1_70b_peersum_current
+        default: validation_output_llama_3.1_70b_peersum_annotated_current
     inputs:
       - name: process_llm_input
         default: datum://{parameter:validationoutput}
         optional: false
 
+- step:
+    name: peersum_opinion-clustering
+    image: pytorch/pytorch:2.1.2-cuda12.1-cudnn8-runtime
+    environment: r6i-xlarge
+    command:
+      - pip install -r requirements/opinion_clustering_req.txt
+      - python src/opinion_clustering.py {parameters}
+    inputs:
+      - name: theme_extraction_output
+        # default: datum://theme_extraction_output_current # this is gpt 4.1 model output
+        # default: datum://theme_extraction_output_meta_llama_3.1_70b_instruct_turbo_current # this is llama 3.1 70B model output
+        default: datum://absa_output_llama_3.1_70b_peersum_annotated_current
+        # default: datum://absa_output_llama_3.1_70b_space_current
+        # default: datum://absa_output_gpt_4.1_peersum_current
+        # default: datum://absa_output_gpt_4o_space_current
+        # default: datum://absa_output_gpt_4o_peersum_current
+        # default: datum://absa_output_gpt_4.1_space_current
+        optional: false
+    parameters:
+      - name: datasetname
+        optional: false
+        type: string
+        default: peersum_annotated
+        # default: space
+      - name: modelname
+        optional: false
+        type: string
+        default: llama_3.1_70b
 
+- step:
+    name: peersum_theme-level-summary
+    image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
+    environment: r6i-xlarge
+    command:
+      - pip install -r requirements/create_summary_req.txt
+      - python src/theme_level_summary.py {parameters}
+    parameters:
+      - name: datasetname
+        optional: false
+        type: string
+        default: peersum_annotated
+      - name: modelname
+        optional: false
+        type: string
+        default: llama_3.1_70b
+    inputs:
+      - name: opinion_clustering_no_cluster
+        default: datum://opinion_clustering_no_cluster_llama_3.1_70b_peersum_annotated_current
+        # default: datum://opinion_clustering_no_cluster_llama_3.1_70b_space_current
+        # default: datum://opinion_clustering_no_cluster_gpt_4.1_space_current
+        optional: false
+      - name: opinion_clustering_with_cluster
+        default: datum://opinion_clustering_with_cluster_llama_3.1_70b_peersum_annotated_current
+        # default: datum://opinion_clustering_with_cluster_llama_3.1_70b_space_current
+        # default: datum://opinion_clustering_with_cluster_gpt_4.1_space_current
+        optional: false
+  
+- step:
+    name: peersum_theme_summary_vs_source_reviews_eval
+    image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
+    environment: r6i-xlarge
+    command:
+      - pip install -r requirements/create_summary_req.txt
+      - python src/theme_summary_vs_source_review_eval.py {parameters}
+    parameters:
+      - name: datasetname
+        optional: false
+        type: string
+        default: peersum_annotated
+      - name: modelname
+        optional: false
+        type: string
+        default: llama_3.1_70b
+      - name: vhdatasetname
+        optional: false
+        type: string
+        default: peersum_annotated_reviews
+    inputs:
+      - name: theme_summary_output
+        default: datum://product_theme_summary_llama_3.1_70b_peersum_annotated_current
+        optional: false
+      - name: data_all_reviews
+        default: datum://{parameter:vhdatasetname} # this is coming from Lapata's paper
+        optional: false
 
 ########################################################
 ## Pipelines
 ########################################################
 
 - pipeline:
-    name: peersum_extract-absa-output-subset-reviews
+    name: peersum_extract-absa-output-annotated-reviews
     nodes:
       - name: peersum_extract-final-themes
         type: execution
@@ -393,13 +478,31 @@
         override:
           inputs:
             - name: process_llm_input
+      
+      - name: peersum_opinion-clustering
+        type: execution
+        step: peersum_opinion-clustering
+        override:
+          inputs:
+            - name: theme_extraction_output
+      
+      - name: peersum_theme-level-summary
+        type: execution
+        step: peersum_theme-level-summary
+        override:
+          inputs:
+            - name: opinion_clustering_no_cluster
+            - name: opinion_clustering_with_cluster
     
     edges:
       ### Define the data dependencies between steps
-      - [peersum_extract-final-themes.output.extract_final_themes_output_llama_3.1_70b_peersum.parquet, peersum_llm-output-validation.input.validationinput]
+      - [peersum_extract-final-themes.output.extract_final_themes_output_llama_3.1_70b_peersum_annotated.parquet, peersum_llm-output-validation.input.validationinput]
       # - [peersum_extract-final-themes.output.extract_final_themes_output_llama_3.1_70b_space.parquet, llm-output-validation.input.validationinput]
-      - [peersum_llm-output-validation.output.validation_output_llama_3.1_70b_peersum.parquet, peersum_process-llm-output-post-validation.input.process_llm_input]
+      - [peersum_llm-output-validation.output.validation_output_llama_3.1_70b_peersum_annotated.parquet, peersum_process-llm-output-post-validation.input.process_llm_input]
       # - [peersum_llm-output-validation.output.validation_output_llama_3.1_70b_space.parquet, process-llm-output-post-validation.input.process_llm_input]
+      - [peersum_process-llm-output-post-validation.output.absa_output_llama_3.1_70b_peersum_annotated.parquet, peersum_opinion-clustering.input.theme_extraction_output]
+      - [peersum_opinion-clustering.output.opinion_clustering_no_cluster_llama_3.1_70b_peersum_annotated.parquet, peersum_theme-level-summary.input.opinion_clustering_no_cluster]
+      - [peersum_opinion-clustering.output.opinion_clustering_with_cluster_llama_3.1_70b_peersum_annotated.parquet, peersum_theme-level-summary.input.opinion_clustering_with_cluster]
     
     # Pipeline parameters
     parameters:
@@ -409,17 +512,21 @@
           - peersum_extract-final-themes.parameters.datasetname
           - peersum_llm-output-validation.parameters.datasetname
           - process-llm-output-post-validation.parameters.datasetname
-        default: peersum
+          - peersum_opinion-clustering.parameters.datasetname
+          - peersum_theme-level-summary.parameters.datasetname
+        default: peersum_annotated
       - name: modelname
         targets:
           - peersum_extract-final-themes.parameters.modelname
           - peersum_llm-output-validation.parameters.modelname
           - peersum_process-llm-output-post-validation.parameters.modelname
+          - peersum_opinion-clustering.parameters.modelname
+          - peersum_theme-level-summary.parameters.modelname
         default: llama_3.1_70b
       - name: vhdatasetname
         targets:
           - peersum_extract-final-themes.parameters.vhdatasetname
-        default: peersum_subset
+        default: peersum_annotated_reviews
 
 ########################################################
 
@@ -448,13 +555,13 @@
       ### Define the data dependencies between steps
       # - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_llama_3.1_70b_peersum.parquet, llm-output-validation.input.validationinput]
       # - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_gpt_4.1_peersum.parquet, llm-output-validation.input.validationinput]
-      # - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_gpt_4o_peersum.parquet, llm-output-validation.input.validationinput]
-      - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_gpt_4o_space.parquet, llm-output-validation.input.validationinput]
+      - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_gpt_4o_peersum.parquet, llm-output-validation.input.validationinput]
+      # - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_gpt_4o_space.parquet, llm-output-validation.input.validationinput]
       # - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_gpt_4.1_space.parquet, llm-output-validation.input.validationinput]
       # - [llm-output-validation.output.validation_output_llama_3.1_70b_peersum.parquet, process-llm-output-post-validation.input.process_llm_input]
       # - [llm-output-validation.output.validation_output_gpt_4.1_peersum.parquet, process-llm-output-post-validation.input.process_llm_input]
-      # - [llm-output-validation.output.validation_output_gpt_4o_peersum.parquet, process-llm-output-post-validation.input.process_llm_input]
-      - [llm-output-validation.output.validation_output_gpt_4o_space.parquet, process-llm-output-post-validation.input.process_llm_input]
+      - [llm-output-validation.output.validation_output_gpt_4o_peersum.parquet, process-llm-output-post-validation.input.process_llm_input]
+      # - [llm-output-validation.output.validation_output_gpt_4o_space.parquet, process-llm-output-post-validation.input.process_llm_input]
       # - [llm-output-validation.output.validation_output_llama_3.1_70b_space.parquet, process-llm-output-post-validation.input.process_llm_input]
       # - [llm-output-validation.output.validation_output_gpt_4.1_space.parquet, process-llm-output-post-validation.input.process_llm_input]
     
@@ -466,8 +573,8 @@
           - prompting-llm-for-extracting-final-themes.parameters.datasetname
           - llm-output-validation.parameters.datasetname
           - process-llm-output-post-validation.parameters.datasetname
-        # default: peersum
-        default: space
+        default: peersum
+        # default: space
       - name: modelname
         targets:
           - prompting-llm-for-extracting-final-themes.parameters.modelname
@@ -479,8 +586,8 @@
       - name: vhdatasetname
         targets:
           - prompting-llm-for-extracting-final-themes.parameters.vhdatasetname
-        # default: peersum_test_all_reviews
-        default: lapata_space_all_reviews
+        default: peersum_test_all_reviews
+        # default: lapata_space_all_reviews
 
 #----------------------------------------------------
 #------- [PIPELINE] Review Summary Pipeline ---------
@@ -498,11 +605,15 @@
               # default: datum://opinion_clustering_no_cluster_gpt_4.1_peersum_current
               default: datum://opinion_clustering_no_cluster_llama_3.1_70b_space_current
               # default: datum://opinion_clustering_no_cluster_gpt_4.1_space_current
+              # default: datum://opinion_clustering_no_cluster_gpt_4o_space_current
+              # default: datum://opinion_clustering_no_cluster_gpt_4o_peersum_current
             - name: opinion_clustering_with_cluster
               # default: datum://opinion_clustering_with_cluster_llama_3.1_70b_peersum_current
               # default: datum://opinion_clustering_with_cluster_gpt_4.1_peersum_current
               default: datum://opinion_clustering_with_cluster_llama_3.1_70b_space_current
               # default: datum://opinion_clustering_with_cluster_gpt_4.1_space_current
+              # default: datum://opinion_clustering_with_cluster_gpt_4o_space_current
+              # default: datum://opinion_clustering_with_cluster_gpt_4o_peersum_current
       
       - name: product-level-summary
         type: execution
@@ -519,11 +630,13 @@
     edges:
       # - [theme-level-summary.output.product_theme_summary_llama_3.1_70b_peersum.parquet, product-level-summary.input.theme_summary]
       # - [theme-level-summary.output.product_theme_summary_llama_3.1_70b_space.parquet, product-level-summary.input.theme_summary]
-      - [theme-level-summary.output.product_theme_summary_gpt_4o_mini_space.parquet, product-level-summary.input.theme_summary]
+      # - [theme-level-summary.output.product_theme_summary_gpt_4o_peersum.parquet, product-level-summary.input.theme_summary]
+      - [theme-level-summary.output.product_theme_summary_gpt_4o_space.parquet, product-level-summary.input.theme_summary]
       # - [product-level-summary.output.product_summary_llama_3.1_70b_peersum.parquet, product-summary-evaluation.input.product_summary]
       # - [product-level-summary.output.product_summary_llama_3.1_70b_space.parquet, product-summary-evaluation.input.product_summary]
-      - [product-level-summary.output.product_summary_gpt_4o_mini_space.parquet, product-summary-evaluation.input.product_summary]
-      # - [product-level-summary.output.product_summary_llama_3.1_70b_space.parquet, product-summary-evaluation.input.product_summary]
+      # - [product-level-summary.output.product_summary_gpt_4o_peersum.parquet, product-summary-evaluation.input.product_summary]
+      - [product-level-summary.output.product_summary_gpt_4o_space.parquet, product-summary-evaluation.input.product_summary]
+
     parameters:
       # Shared parameters
       - name: datasetname
@@ -539,7 +652,7 @@
           - product-level-summary.parameters.modelname
           - product-summary-evaluation.parameters.modelname
         # default: llama_3.1_70b
-        default: gpt_4o_mini
+        default: gpt_4o
       - name: goldendatasetname
         targets:
           - product-summary-evaluation.parameters.goldendatasetname
