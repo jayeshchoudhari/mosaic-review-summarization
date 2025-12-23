@@ -2,6 +2,7 @@ import valohai
 import torch
 import pandas as pd
 import numpy as np
+import csv
 from sklearn.metrics.pairwise import cosine_similarity
 import hdbscan
 from tqdm import tqdm
@@ -539,18 +540,18 @@ unique_opinion_diff_df['token_count_diff'] = (
 )
 
 unique_opinion_diff_df_path_csv = valohai.outputs().path('unique_opinion_count_diff.csv')
-unique_opinion_diff_df.to_csv(unique_opinion_diff_df_path_csv, index=False)
+unique_opinion_diff_df.to_csv(unique_opinion_diff_df_path_csv, index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
 
 # Save all clustering outputs
 cluster_details_df_path_csv = valohai.outputs().path('cluster_details.csv')
-cluster_details_df.to_csv(cluster_details_df_path_csv, index=False)
+cluster_details_df.to_csv(cluster_details_df_path_csv, index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
 
 cluster_details_df_path_parquet = valohai.outputs().path('cluster_details.parquet')
 cluster_details_df.to_parquet(cluster_details_df_path_parquet, index=False)
 create_alias(cluster_details_df_path_parquet, 'cluster_details_current')
 
 opinion_mapping_df_path_csv = valohai.outputs().path('opinion_cluster_mapping.csv')
-opinion_mapping_df.to_csv(opinion_mapping_df_path_csv, index=False)
+opinion_mapping_df.to_csv(opinion_mapping_df_path_csv, index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
 
 opinion_mapping_df_path_parquet = valohai.outputs().path('opinion_cluster_mapping.parquet')
 opinion_mapping_df.to_parquet(opinion_mapping_df_path_parquet, index=False)
@@ -582,5 +583,5 @@ else:
 
 # Save clustering statistics
 clustering_stats_path_csv = valohai.outputs().path('clustering_statistics.csv')
-clustering_stats_df.to_csv(clustering_stats_path_csv, index=False)
+clustering_stats_df.to_csv(clustering_stats_path_csv, index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
 create_alias(clustering_stats_path_csv, 'clustering_stats_current')

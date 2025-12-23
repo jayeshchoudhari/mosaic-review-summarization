@@ -159,14 +159,14 @@ def calculate_alignscore(product_summary_df, golden_summary_df, all_reviews_df, 
     Supports both SPACE and PeerSUM datasets.
     
     - AlignScore-R: Factual consistency between product_summary and source reviews
-    - AlignScore-M: AlignScore between product_summary and golden summary (v1 for SPACE, single for PeerSUM)
+    - AlignScore-M: AlignScore between product_summary and golden summary (first element for SPACE, single for PeerSUM)
     
     Args:
         product_summary_df (pd.DataFrame): DataFrame with columns:
                                           productcode, data_type, product_summary
         golden_summary_df (pd.DataFrame): DataFrame with columns:
                                          productcode, golden_summary
-                                         - SPACE: golden_summary is dict with v1, v2, v3
+                                         - SPACE: golden_summary is list [v1, v2, v3]
                                          - PeerSUM: golden_summary is string
         all_reviews_df (pd.DataFrame): DataFrame with columns:
                                        productcode, all_source_reviews (concatenated source reviews)
@@ -247,8 +247,19 @@ def calculate_alignscore(product_summary_df, golden_summary_df, all_reviews_df, 
         
         # Get golden summary based on dataset
         if dataset_name == 'space':
-            # SPACE format: dict with v1, v2, v3 - use v1 only
-            golden_ref = golden_summary_data.get('v1')
+            # SPACE format: list with [v1, v2, v3] - use first element (v1) only
+            # Handle both list type and pandas object type containing list
+            if isinstance(golden_summary_data, list) and len(golden_summary_data) > 0:
+                golden_ref = golden_summary_data[0]  # v1 is first element
+            elif hasattr(golden_summary_data, '__iter__') and not isinstance(golden_summary_data, str):
+                # Handle numpy array or other iterable (convert to list first)
+                try:
+                    golden_list = list(golden_summary_data)
+                    golden_ref = golden_list[0] if len(golden_list) > 0 else None
+                except (TypeError, IndexError):
+                    golden_ref = None
+            else:
+                golden_ref = None
         else:
             # PeerSUM format: direct string
             golden_ref = golden_summary_data

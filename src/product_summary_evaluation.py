@@ -34,8 +34,8 @@ golden_summary_df = pd.read_parquet(valohai.inputs("golden_summary").path())
 # golden_summary_df = golden_summary_df[golden_summary_df['productcode']=='100585']
 logging.info(f"Loaded {len(golden_summary_df)} golden summaries")
 if dataset_name == 'space':
-    golden_summary_df = golden_summary_df[['productcode', 'general_golden_summary']]
-    golden_summary_df = golden_summary_df.rename(columns = {'general_golden_summary' : 'golden_summary'})
+    golden_summary_df = golden_summary_df[['productcode', 'gold_summaries_general']]
+    golden_summary_df = golden_summary_df.rename(columns = {'gold_summaries_general' : 'golden_summary'})
 
 ######################################################
 # Calculate ROUGE-F1 scores
@@ -95,29 +95,29 @@ all_reviews_df = (
     .rename(columns={'reviewtext': 'all_source_reviews'})
 )
 
-# checkpoint_path = valohai.inputs("model").path()
-# alignscore_results_df = calculate_alignscore(product_summary_df, golden_summary_df, all_reviews_df, checkpoint_path, dataset_name)
+checkpoint_path = valohai.inputs("model").path()
+alignscore_results_df = calculate_alignscore(product_summary_df, golden_summary_df, all_reviews_df, checkpoint_path, dataset_name)
 
-# # Save detailed per-product AlignScore scores
-# alignscore_detailed_path = valohai.outputs().path(f'alignscore_scores_by_product_{model_name}_{dataset_name}.csv')
-# alignscore_results_df.to_csv(alignscore_detailed_path, index=False)
-# create_alias(alignscore_detailed_path, f'alignscore_scores_by_product_{model_name}_{dataset_name}_current')
-# logging.info(f"Saved detailed AlignScore scores to: {alignscore_detailed_path}")
+# Save detailed per-product AlignScore scores
+alignscore_detailed_path = valohai.outputs().path(f'alignscore_scores_by_product_{model_name}_{dataset_name}.csv')
+alignscore_results_df.to_csv(alignscore_detailed_path, index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
+create_alias(alignscore_detailed_path, f'alignscore_scores_by_product_{model_name}_{dataset_name}_current')
+logging.info(f"Saved detailed AlignScore scores to: {alignscore_detailed_path}")
 
-# # Aggregate by data_type and merge with rouge_summary_df
-# alignscore_summary_df = alignscore_results_df.groupby('data_type', as_index=False).agg({
-#     'alignscore_r': 'mean',
-#     'alignscore_m': 'mean'
-# }).rename(columns={'alignscore_r': 'mean_alignscore_r', 'alignscore_m': 'mean_alignscore_m'})
+# Aggregate by data_type and merge with rouge_summary_df
+alignscore_summary_df = alignscore_results_df.groupby('data_type', as_index=False).agg({
+    'alignscore_r': 'mean',
+    'alignscore_m': 'mean'
+}).rename(columns={'alignscore_r': 'mean_alignscore_r', 'alignscore_m': 'mean_alignscore_m'})
 
-# # Merge with ROUGE summary
-# final_summary_df = pd.merge(rouge_summary_df, alignscore_summary_df, on='data_type', how='inner')
+# Merge with ROUGE summary
+final_summary_df = pd.merge(rouge_summary_df, alignscore_summary_df, on='data_type', how='inner')
 
-# # Save combined summary (2 rows: dev and test with all metrics)
-# final_summary_path = valohai.outputs().path(f'evaluation_summary_by_data_type_{model_name}_{dataset_name}.csv')
-# final_summary_df.to_csv(final_summary_path, index=False)
-# create_alias(final_summary_path, f'evaluation_summary_by_data_type_{model_name}_{dataset_name}_current')
-# logging.info(f"Saved combined evaluation summary to: {final_summary_path}")
+# Save combined summary (2 rows: dev and test with all metrics)
+final_summary_path = valohai.outputs().path(f'evaluation_summary_by_data_type_{model_name}_{dataset_name}.csv')
+final_summary_df.to_csv(final_summary_path, index=False)
+create_alias(final_summary_path, f'evaluation_summary_by_data_type_{model_name}_{dataset_name}_current')
+logging.info(f"Saved combined evaluation summary to: {final_summary_path}")
 
 ######################################################
 # Theme Coverage Evaluation using LLM as a Judge
@@ -164,8 +164,8 @@ theme_coverage_summary_df = theme_coverage_results_df.groupby('data_type', as_in
 })
 
 # Merge with existing summary (ROUGE + AlignScore)
-# final_summary_df = pd.merge(final_summary_df, theme_coverage_summary_df, on='data_type', how='inner')
-final_summary_df = pd.merge(rouge_summary_df, theme_coverage_summary_df, on='data_type', how='inner')
+final_summary_df = pd.merge(final_summary_df, theme_coverage_summary_df, on='data_type', how='inner')
+# final_summary_df = pd.merge(rouge_summary_df, theme_coverage_summary_df, on='data_type', how='inner')
 
 # Save updated combined summary (2 rows: dev and test with all metrics)
 final_summary_path = valohai.outputs().path(f'evaluation_summary_by_data_type_{model_name}_{dataset_name}.csv')

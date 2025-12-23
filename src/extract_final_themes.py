@@ -25,7 +25,11 @@ max_cost = config["max_daily_cost"]
 if config['system_prompt_provider'] == 'togetherai':
     MAX_WORKERS = 100  # Conservative for TogetherAI to prevent rate limiting
 else:
-    MAX_WORKERS = 400  # OpenAI can handle higher concurrency
+    model = config['system_prompt_model_list'][0]
+    if model == "gpt-4o-2024-05-13":
+        MAX_WORKERS = 10  # Conservative for GPT-4o to avoid 503 error
+    else:
+        MAX_WORKERS = 400  # OpenAI can handle higher concurrency
 
 # Setup logger
 logging.basicConfig(
@@ -96,7 +100,7 @@ def merge_filtered_outputs(output):
     return consolidated_model_output
 
 # Step 1 specific functions (converted to synchronous)
-def process_review_iteration(review_text, iteration, system_prompt, user_prompt, model, provider):
+def process_review_iteration(review_text, iteration, system_prompt, user_prompt, model, provider, dataset_name):
     """
     Process a single iteration of review analysis using LLM model.
     
@@ -110,6 +114,7 @@ def process_review_iteration(review_text, iteration, system_prompt, user_prompt,
         user_prompt (str): The user prompt template (will be formatted with review_text)
         model (str): The model name to use
         provider (str): The provider to use ('openai' or 'togetherai')
+        dataset_name (str): The dataset name ('space' or 'peersum')
         
     Returns:
         dict: Dictionary containing:
@@ -126,7 +131,7 @@ def process_review_iteration(review_text, iteration, system_prompt, user_prompt,
 
     try:
         model_response, output, token_usage_this_call = llm_model_call_with_schema(
-            system_prompt, user_prompt_updated, model, provider, stage='initial_model_run', call_step="step 1"
+            system_prompt, user_prompt_updated, model, provider, stage='initial_model_run', call_step="step 1", dataset_name=dataset_name
         )
     except Exception as e:
         import traceback
@@ -154,7 +159,7 @@ def process_review_iteration(review_text, iteration, system_prompt, user_prompt,
     }
 
 def process_review_multiple_iterations_parallel(
-    review_text, num_iterations, system_prompt_list, user_prompt, model_list, provider, shuffle=False, use_first_model_only=True    
+    review_text, num_iterations, system_prompt_list, user_prompt, model_list, provider, dataset_name, shuffle=False, use_first_model_only=True    
 ):
     """
     Process a single review through multiple iterations in parallel to improve extraction accuracy.
@@ -169,6 +174,8 @@ def process_review_multiple_iterations_parallel(
         system_prompt_list (list): List of system prompts to use
         user_prompt (str): The user prompt template
         model_list (list): List of model names to use
+        provider (str): The provider to use ('openai' or 'togetherai')
+        dataset_name (str): The dataset name ('space' or 'peersum')
         shuffle (bool, optional): Whether to cycle through different prompts. Defaults to False.
         use_first_model_only (bool, optional): Whether to use only the first model. Defaults to True.
         
@@ -203,7 +210,7 @@ def process_review_multiple_iterations_parallel(
         for i in range(num_iterations):
             future = executor.submit(
                 process_review_iteration,
-                review_text, i + 1, prompts_for_runs[i], user_prompt, models_for_runs[i], provider
+                review_text, i + 1, prompts_for_runs[i], user_prompt, models_for_runs[i], provider, dataset_name
             )
             futures.append(future)
         
@@ -230,7 +237,7 @@ def process_review_multiple_iterations_parallel(
 
     return all_outputs, review_categories_all_iter, total_tokens_for_review_initial_runs, successful_iterations
 
-def process_single_review_step1(reviewid, reqd_df_subset, system_prompt_list, user_prompt, system_prompt_model_list, shuffle, use_first_model_only):
+def process_single_review_step1(reviewid, reqd_df_subset, system_prompt_list, user_prompt, system_prompt_model_list, shuffle, use_first_model_only, dataset_name):
     """
     Process a single review through Step 1: Theme extraction with multiple iterations.
     
@@ -248,6 +255,7 @@ def process_single_review_step1(reviewid, reqd_df_subset, system_prompt_list, us
         system_prompt_model_list (list): List of model names to use
         shuffle (bool): Whether to shuffle prompts across iterations
         use_first_model_only (bool): Whether to use only the first model
+        dataset_name (str): The dataset name ('space' or 'peersum')
         
     Returns:
         dict or None: Dictionary containing:
@@ -280,7 +288,7 @@ def process_single_review_step1(reviewid, reqd_df_subset, system_prompt_list, us
         provider = config['system_prompt_provider']
         raw_model_output_all_iter, review_categories_all_iter, initial_run_tokens, successful_iterations = process_review_multiple_iterations_parallel(
             review_text, dynamic_iterations, system_prompt_list, user_prompt,
-            model_list=system_prompt_model_list, provider=provider, shuffle=shuffle, use_first_model_only=use_first_model_only
+            model_list=system_prompt_model_list, provider=provider, dataset_name=dataset_name, shuffle=shuffle, use_first_model_only=use_first_model_only
         )
         
         consolidated_model_output = merge_filtered_outputs(raw_model_output_all_iter)
@@ -315,6 +323,7 @@ def run_step1_pipeline(
     system_prompt_model_list,
     shuffle,
     use_first_model_only,
+    dataset_name,
 ):
     """
     Execute the complete Step 1 pipeline: process all reviews through theme extraction in parallel.
@@ -338,6 +347,7 @@ def run_step1_pipeline(
         system_prompt_model_list (list): List of OpenAI model names to use
         shuffle (bool): Whether to shuffle prompts across iterations
         use_first_model_only (bool): Whether to use only the first model
+        dataset_name (str): The dataset name ('space' or 'peersum')
         
     Returns:
         tuple: Contains:
@@ -371,7 +381,7 @@ def run_step1_pipeline(
             future = executor.submit(
                 process_single_review_step1,
                 reviewid, reqd_df_subset, system_prompt_list, user_prompt,
-                system_prompt_model_list, shuffle, use_first_model_only
+                system_prompt_model_list, shuffle, use_first_model_only, dataset_name
             )
             futures[future] = reviewid
         
@@ -472,18 +482,10 @@ if __name__ == "__main__":
     # print("Shape of input data after filtering", reviews_data.shape)
 
     dataset_name = valohai.parameters("datasetname").value
+    print(f"Dataset name: {dataset_name}")
     model_name = valohai.parameters("modelname").value
-
-    # Read prompts
-    # with open('prompts/space_dataset/theme_extraction/space_final_theme_extraction_system_prompt_v1.txt', 'r', encoding='utf-8') as f:
-    #     system_prompt_v1 = f.read()
-    # with open('prompts/space_dataset/theme_extraction/space_final_theme_extraction_system_prompt_v2.txt', 'r', encoding='utf-8') as f:
-    #     system_prompt_v2 = f.read()
-    # with open('prompts/space_dataset/theme_extraction/space_final_theme_extraction_system_prompt_v3.txt', 'r', encoding='utf-8') as f:
-    #     system_prompt_v3 = f.read()
-    # with open('prompts/space_dataset/theme_extraction/space_final_theme_extraction_user_prompt.txt', 'r', encoding='utf-8') as f:
-    #     user_prompt = f.read()
-
+    print(f"Model name: {model_name}")
+    
     with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_final_theme_extraction_system_prompt_v1.txt', 'r', encoding='utf-8') as f:
         system_prompt_v1 = f.read()
     with open(f'prompts/{dataset_name}/final_theme_extraction/{dataset_name}_final_theme_extraction_system_prompt_v2.txt', 'r', encoding='utf-8') as f:
@@ -521,6 +523,7 @@ if __name__ == "__main__":
         system_prompt_model_list=config["system_prompt_model_list"],
         shuffle=True,
         use_first_model_only=True,
+        dataset_name=dataset_name,
     )
 
     # Convert successful reviews to DataFrame and save

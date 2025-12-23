@@ -67,8 +67,8 @@
       - pip install -r requirements/extract_initial_themes_req.txt
       - python src/extract_initial_themes.py {parameters}
     inputs:
-      # - name: space_all_reviews
-      #   default: datum://space_all_reviews
+      # - name: lapata_space_all_reviews
+      #   default: datum://lapata_space_all_reviews
       #   optional: false
       - name: peersum_all_reviews
         default: datum://peersum_all_reviews
@@ -97,12 +97,12 @@
         optional: false
         type: string
         default: peersum_test_all_reviews
-        # default: space_all_reviews
+        # default: lapata_space_all_reviews
     inputs:
       - name: data_all_reviews
         # default: datum://peersum_all_reviews
         default: datum://{parameter:vhdatasetname} # this is coming from Lapata's paper
-        #   default: datum://space_all_reviews
+        #   default: datum://lapata_space_all_reviews
         optional: false
 
 - step:
@@ -173,15 +173,15 @@
         # default: datum://theme_extraction_output_meta_llama_3.1_70b_instruct_turbo_current # this is llama 3.1 70B model output
         # default: datum://absa_output_llama_3.1_70b_peersum_current
         # default: datum://absa_output_llama_3.1_70b_space_current
-        # default: datum://absa_output_gpt_4.1_peersum_current
-        default: datum://absa_output_gpt_4.1_space_current
+        default: datum://absa_output_gpt_4.1_peersum_current
+        # default: datum://absa_output_gpt_4.1_space_current
         optional: false
     parameters:
       - name: datasetname
         optional: false
         type: string
-        # default: peersum
-        default: space
+        default: peersum
+        # default: space
       - name: modelname
         optional: false
         type: string
@@ -267,13 +267,13 @@
       - name: goldendatasetname
         optional: false
         type: string
-        # default: space_golden_summary
+        # default: lapata_space_golden_summary
         default: peersum_golden_summary
       - name: publicdatasetname
         optional: false
         type: string
         default: peersum_test_all_reviews
-        # default: space_all_reviews
+        # default: lapata_space_all_reviews
     inputs:
       - name: product_summary
         default: datum://product_summary_llama_3.1_70b_peersum_current
@@ -447,11 +447,16 @@
     edges:
       ### Define the data dependencies between steps
       # - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_llama_3.1_70b_peersum.parquet, llm-output-validation.input.validationinput]
-      # - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_llama_3.1_70b_space.parquet, llm-output-validation.input.validationinput]
-      - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_gpt_4.1_space.parquet, llm-output-validation.input.validationinput]
+      # - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_gpt_4.1_peersum.parquet, llm-output-validation.input.validationinput]
+      # - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_gpt_4o_peersum.parquet, llm-output-validation.input.validationinput]
+      - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_gpt_4o_space.parquet, llm-output-validation.input.validationinput]
+      # - [prompting-llm-for-extracting-final-themes.output.extract_final_themes_output_gpt_4.1_space.parquet, llm-output-validation.input.validationinput]
       # - [llm-output-validation.output.validation_output_llama_3.1_70b_peersum.parquet, process-llm-output-post-validation.input.process_llm_input]
+      # - [llm-output-validation.output.validation_output_gpt_4.1_peersum.parquet, process-llm-output-post-validation.input.process_llm_input]
+      # - [llm-output-validation.output.validation_output_gpt_4o_peersum.parquet, process-llm-output-post-validation.input.process_llm_input]
+      - [llm-output-validation.output.validation_output_gpt_4o_space.parquet, process-llm-output-post-validation.input.process_llm_input]
       # - [llm-output-validation.output.validation_output_llama_3.1_70b_space.parquet, process-llm-output-post-validation.input.process_llm_input]
-      - [llm-output-validation.output.validation_output_gpt_4.1_space.parquet, process-llm-output-post-validation.input.process_llm_input]
+      # - [llm-output-validation.output.validation_output_gpt_4.1_space.parquet, process-llm-output-post-validation.input.process_llm_input]
     
     # Pipeline parameters
     parameters:
@@ -469,12 +474,13 @@
           - llm-output-validation.parameters.modelname
           - process-llm-output-post-validation.parameters.modelname
         # default: llama_3.1_70b
-        default: gpt_4.1
+        # default: gpt_4.1
+        default: gpt_4o
       - name: vhdatasetname
         targets:
           - prompting-llm-for-extracting-final-themes.parameters.vhdatasetname
         # default: peersum_test_all_reviews
-        default: space_all_reviews
+        default: lapata_space_all_reviews
 
 #----------------------------------------------------
 #------- [PIPELINE] Review Summary Pipeline ---------
@@ -488,12 +494,14 @@
         override:
           inputs:
             - name: opinion_clustering_no_cluster
-              default: datum://opinion_clustering_no_cluster_llama_3.1_70b_peersum_current
-              # default: datum://opinion_clustering_no_cluster_llama_3.1_70b_space_current
+              # default: datum://opinion_clustering_no_cluster_llama_3.1_70b_peersum_current
+              # default: datum://opinion_clustering_no_cluster_gpt_4.1_peersum_current
+              default: datum://opinion_clustering_no_cluster_llama_3.1_70b_space_current
               # default: datum://opinion_clustering_no_cluster_gpt_4.1_space_current
             - name: opinion_clustering_with_cluster
-              default: datum://opinion_clustering_with_cluster_llama_3.1_70b_peersum_current
-              # default: datum://opinion_clustering_with_cluster_llama_3.1_70b_space_current
+              # default: datum://opinion_clustering_with_cluster_llama_3.1_70b_peersum_current
+              # default: datum://opinion_clustering_with_cluster_gpt_4.1_peersum_current
+              default: datum://opinion_clustering_with_cluster_llama_3.1_70b_space_current
               # default: datum://opinion_clustering_with_cluster_gpt_4.1_space_current
       
       - name: product-level-summary
@@ -509,11 +517,13 @@
               default: model://alignscore-large-v2/1
     
     edges:
-      - [theme-level-summary.output.product_theme_summary_llama_3.1_70b_peersum.parquet, product-level-summary.input.theme_summary]
+      # - [theme-level-summary.output.product_theme_summary_llama_3.1_70b_peersum.parquet, product-level-summary.input.theme_summary]
       # - [theme-level-summary.output.product_theme_summary_llama_3.1_70b_space.parquet, product-level-summary.input.theme_summary]
-      - [product-level-summary.output.product_summary_llama_3.1_70b_peersum.parquet, product-summary-evaluation.input.product_summary]
+      - [theme-level-summary.output.product_theme_summary_gpt_4o_mini_space.parquet, product-level-summary.input.theme_summary]
+      # - [product-level-summary.output.product_summary_llama_3.1_70b_peersum.parquet, product-summary-evaluation.input.product_summary]
       # - [product-level-summary.output.product_summary_llama_3.1_70b_space.parquet, product-summary-evaluation.input.product_summary]
-    
+      - [product-level-summary.output.product_summary_gpt_4o_mini_space.parquet, product-summary-evaluation.input.product_summary]
+      # - [product-level-summary.output.product_summary_llama_3.1_70b_space.parquet, product-summary-evaluation.input.product_summary]
     parameters:
       # Shared parameters
       - name: datasetname
@@ -521,22 +531,22 @@
           - theme-level-summary.parameters.datasetname
           - product-level-summary.parameters.datasetname
           - product-summary-evaluation.parameters.datasetname
-        default: peersum
-        # default: space
+        # default: peersum
+        default: space
       - name: modelname
         targets:
           - theme-level-summary.parameters.modelname
           - product-level-summary.parameters.modelname
           - product-summary-evaluation.parameters.modelname
-        default: llama_3.1_70b
-        # default: gpt_4.1
+        # default: llama_3.1_70b
+        default: gpt_4o_mini
       - name: goldendatasetname
         targets:
           - product-summary-evaluation.parameters.goldendatasetname
-        default: peersum_golden_summary
-        # default: space_golden_summary
+        # default: peersum_golden_summary
+        default: lapata_space_golden_summary
       - name: publicdatasetname
         targets:
           - product-summary-evaluation.parameters.publicdatasetname
-        default: peersum_test_all_reviews
-        # default: space_all_reviews
+        # default: peersum_test_all_reviews
+        default: lapata_space_all_reviews

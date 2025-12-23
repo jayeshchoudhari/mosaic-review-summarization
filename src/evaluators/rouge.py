@@ -7,7 +7,7 @@ def calculate_rouge_f1(product_summary_df, space_golden_summary_df, dataset_name
     """
     Calculate ROUGE-F1 score for product summaries against golden summaries.
     
-    Uses only the v1 golden summary (SPACE) or the single golden summary (PeerSUM) for comparison.
+    Uses only the first golden summary (SPACE) or the single golden summary (PeerSUM) for comparison.
     For each product:
     1. Calculate ROUGE-1, ROUGE-2, ROUGE-Lsum F1 scores
     2. Return individual metric scores per product
@@ -18,7 +18,7 @@ def calculate_rouge_f1(product_summary_df, space_golden_summary_df, dataset_name
                                           productcode, data_type, product_summary
         space_golden_summary_df (pd.DataFrame): DataFrame with columns:
                                                productcode, golden_summary
-                                               - SPACE: golden_summary is dict with v1, v2, v3
+                                               - SPACE: golden_summary is list [v1, v2, v3]
                                                - PeerSUM: golden_summary is string
         dataset_name (str): Name of dataset ('space' or 'peersum')
     
@@ -72,7 +72,7 @@ def calculate_rouge_f1(product_summary_df, space_golden_summary_df, dataset_name
         productcode = row['productcode']
         data_type = row['data_type']
         product_summary = row['product_summary']
-        golden_summary_dict = row['golden_summary']
+        golden_summary_data = row['golden_summary']
         
         # Handle None/null product summary
         if pd.isna(product_summary) or product_summary is None:
@@ -93,11 +93,22 @@ def calculate_rouge_f1(product_summary_df, space_golden_summary_df, dataset_name
         
         # Get golden summary based on dataset
         if dataset_name == 'space':
-            # SPACE format: dict with v1, v2, v3 - use v1 only
-            golden_ref = golden_summary_dict.get('v1')
+            # SPACE format: list with [v1, v2, v3] - use first element (v1) only
+            # Handle both list type and pandas object type containing list
+            if isinstance(golden_summary_data, list) and len(golden_summary_data) > 0:
+                golden_ref = golden_summary_data[0]  # v1 is first element
+            elif hasattr(golden_summary_data, '__iter__') and not isinstance(golden_summary_data, str):
+                # Handle numpy array or other iterable (convert to list first)
+                try:
+                    golden_list = list(golden_summary_data)
+                    golden_ref = golden_list[0] if len(golden_list) > 0 else None
+                except (TypeError, IndexError):
+                    golden_ref = None
+            else:
+                golden_ref = None
         else:
             # PeerSUM format: direct string
-            golden_ref = golden_summary_dict
+            golden_ref = golden_summary_data
         
         # Handle missing golden summary
         if not golden_ref or pd.isna(golden_ref):

@@ -24,7 +24,11 @@ config = get_config()
 if config['validate_prompt_provider'] == 'togetherai':
     MAX_WORKERS = 50  # Conservative for TogetherAI to prevent rate limiting
 else:
-    MAX_WORKERS = 400  # OpenAI can handle higher concurrency
+    model = config['validate_prompt_model'][0]
+    if model == "gpt-4o-2024-05-13":
+        MAX_WORKERS = 3  # Conservative for GPT-4o to avoid 503 error
+    else:
+        MAX_WORKERS = 400  # OpenAI can handle higher concurrency
 
 # Setup logger
 logging.basicConfig(

@@ -33,9 +33,10 @@ class AspectOpinion(BaseModel):
     opinion: str
     sentiment: Sentiment
 
-class ReviewAnalysis(BaseModel):
+# SPACE Dataset: Hotel review analysis with 11 predefined categories
+class SpaceReviewAnalysis(BaseModel):
     """
-    Review analysis with 12 predefined hotel-related categories.
+    Review analysis for SPACE dataset with 11 predefined hotel-related categories.
     Each category can have a single object, array of objects, or null.
     """
     model_config = {"extra": "forbid"}  # This ensures additionalProperties: false
@@ -66,6 +67,38 @@ class ReviewAnalysis(BaseModel):
         
         return schema
 
+# PeerSUM Dataset: Academic paper review analysis with 6 predefined themes
+class PeerSUMReviewAnalysis(BaseModel):
+    """
+    Review analysis for PeerSUM dataset with 6 predefined academic review themes.
+    Each theme can have a single object, array of objects, or null.
+    """
+    model_config = {"extra": "forbid"}  # This ensures additionalProperties: false
+
+    advancement: Union[AspectOpinion, List[AspectOpinion], None] = Field(default=None, alias="Advancement")
+    novelty: Union[AspectOpinion, List[AspectOpinion], None] = Field(default=None, alias="Novelty")
+    clarity: Union[AspectOpinion, List[AspectOpinion], None] = Field(default=None, alias="Clarity")
+    compliance: Union[AspectOpinion, List[AspectOpinion], None] = Field(default=None, alias="Compliance")
+    soundness: Union[AspectOpinion, List[AspectOpinion], None] = Field(default=None, alias="Soundness")
+    other: Union[AspectOpinion, List[AspectOpinion], None] = Field(default=None, alias="Other")
+
+    @classmethod
+    def model_json_schema_for_openai(cls):
+        """
+        Generate JSON schema for OpenAI structured outputs.
+        OpenAI requires all properties to be in the 'required' array.
+        """
+        schema = cls.model_json_schema()
+        
+        # For OpenAI structured outputs, all properties must be required
+        if 'properties' in schema:
+            schema['required'] = list(schema['properties'].keys())
+        
+        return schema
+
+# Legacy alias for backward compatibility (defaults to SPACE)
+ReviewAnalysis = SpaceReviewAnalysis
+
 # OpenAI client will be initialized only when needed
 _openai_client = None
 
@@ -80,7 +113,7 @@ def _get_openai_client():
             raise ImportError("OpenAI package is required for model functions. Install with: pip install openai")
     return _openai_client
 
-def llm_model_call_with_schema(system_prompt, user_prompt, model, provider, stage, call_step):
+def llm_model_call_with_schema(system_prompt, user_prompt, model, provider, stage, call_step, dataset_name="space"):
     """
     LLM model call with retry logic and schema validation support.
     Supports both OpenAI (with Pydantic schema) and TogetherAI (with json_object).
@@ -92,6 +125,7 @@ def llm_model_call_with_schema(system_prompt, user_prompt, model, provider, stag
         provider (str): Provider to use - "openai" or "togetherai"
         stage (str): Stage of processing - 'initial_model_run' or 'validation'
         call_step (str): Description of the call step for logging
+        dataset_name (str): Dataset name - "space" or "peersum" (default: "space")
         
     Returns:
         tuple: (response, output_text, token_usage_dict)
@@ -122,13 +156,19 @@ def llm_model_call_with_schema(system_prompt, user_prompt, model, provider, stag
             client = _get_openai_client()
             
             if stage == 'initial_model_run':
+                # Select the appropriate schema based on dataset
+                if dataset_name == "peersum":
+                    schema_class = PeerSUMReviewAnalysis
+                else:  # default to space
+                    schema_class = SpaceReviewAnalysis
+                
                 # Models that support json_schema (Structured Outputs)
                 if model != 'gpt-4o-2024-05-13':
                     response_format = {
                         "type": "json_schema",
                         "json_schema": {
                             "name": "review_analysis",
-                            "schema": ReviewAnalysis.model_json_schema_for_openai(),
+                            "schema": schema_class.model_json_schema_for_openai(),
                             "strict": True
                         }
                     }
