@@ -26,7 +26,7 @@ if config['validate_prompt_provider'] == 'togetherai':
 else:
     model = config['validate_prompt_model'][0]
     if model == "gpt-4o-2024-05-13":
-        MAX_WORKERS = 3  # Conservative for GPT-4o to avoid 503 error
+        MAX_WORKERS = 1  # Conservative for GPT-4o to avoid 503 error
     else:
         MAX_WORKERS = 400  # OpenAI can handle higher concurrency
 
