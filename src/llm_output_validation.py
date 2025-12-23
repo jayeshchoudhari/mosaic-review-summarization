@@ -303,7 +303,7 @@ def process_single_review_validation(review_data, category_definition_dict, vali
         
         # Handle case when there are no validation tasks (empty categories)
         if len(validation_tasks) > 0:
-            with ThreadPoolExecutor(max_workers=min(len(validation_tasks), 5)) as executor:  # Limit per-review parallelism
+            with ThreadPoolExecutor(max_workers=min(len(validation_tasks), 1)) as executor:  # Limit per-review parallelism
                 futures = {}
                 provider = config['validate_prompt_provider']
                 for validation_item in validation_tasks:
