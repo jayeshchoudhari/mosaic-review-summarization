@@ -463,6 +463,10 @@
       - name: model
         default: model://alignscore-large-v2/1
         optional: false
+      - name: theme_extraction_output
+        default: datum://absa_output_llama_3.1_70b_peersum_annotated_current     
+        # default: datum://absa_output_gpt_4.1_peersum_current
+        optional: false
 
 ########################################################
 ## Pipelines
@@ -527,6 +531,7 @@
       # - [peersum_opinion-clustering.output.opinion_clustering_with_cluster_gpt_4.1_peersum_annotated.parquet, peersum_theme-level-summary.input.opinion_clustering_with_cluster]
       - [peersum_theme-level-summary.output.product_theme_summary_llama_3.1_70b_peersum_annotated.parquet, peersum_theme_summary_vs_source_reviews_eval.input.theme_summary_output]
       # - [peersum_theme-level-summary.output.product_theme_summary_gpt_4.1_peersum_annotated.parquet, peersum_theme_summary_vs_source_reviews_eval.input.theme_summary_output]
+      - [peersum_process-llm-output-post-validation.output.absa_output_llama_3.1_70b_peersum_annotated.parquet, peerpeersum_theme_summary_vs_source_reviews_eval.input.theme_extraction_output]
     
     # Pipeline parameters
     parameters:

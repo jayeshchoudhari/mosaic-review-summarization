@@ -375,9 +375,12 @@ review_fragment_ze = review_fragment_ze.rename(columns = {'paper_id' : 'productc
 
 
 # Load theme summary data
+theme_extraction_df = pd.read_parquet(valohai.inputs("theme_extraction_output").path())
+print(theme_extraction_df.shape)
+
+# Load theme summary data
 theme_summary_df = pd.read_parquet(valohai.inputs("theme_summary_output").path())
 logging.info(f"Loaded {len(theme_summary_df)} theme summaries")
-logging.info(f"Columns: {list(theme_summary_df.columns)}")
 
 # Select required columns
 theme_summary_df = theme_summary_df[['productcode', 'data_type', 'theme', 'theme_summary']]
@@ -491,13 +494,13 @@ logging.info(f"Themes after merge: {merged_df['theme'].nunique()}")
 # Calculate P/R/F1 against ZE ground truth
 print("=== Model vs ZE ===")
 results_ze, debug_df_ze, theme_metrics_df_ze, all_reviews_metrics_df_ze = calculate_prf_for_reviews(
-    theme_summary_df, review_fragment_ze, source_review_df, verbose=False
+    theme_extraction_df, review_fragment_ze, source_review_df, verbose=False
 )
 
 # Calculate P/R/F1 against BR ground truth
 print("\n\n=== Model vs BR ===")
 results_br, debug_df_br, theme_metrics_df_br, all_reviews_metrics_df_br = calculate_prf_for_reviews(
-    theme_summary_df, review_fragment_br, source_review_df, verbose=False
+    theme_extraction_df, review_fragment_br, source_review_df, verbose=False
 )
 
 results_ze_df = pd.DataFrame(results_ze).T.reset_index(drop=False).rename(columns = {'index' : 'theme'})
@@ -515,12 +518,9 @@ avg_metrics_df = pd.DataFrame([{
 # Save aggregated metrics at theme level and agg level for all reviews
 metrics_ze_path = valohai.outputs().path(f'metrics_theme_vs_reviews_ze_{model_name}_{dataset_name}.csv')
 results_ze_df.to_csv(metrics_ze_path, index=False)
-logging.info(f"✅ Saved summary scores to: {summary_path}")
 
 metrics_br_path = valohai.outputs().path(f'metrics_theme_vs_reviews_br_{model_name}_{dataset_name}.csv')
 results_br_df.to_csv(metrics_br_path, index=False)
-logging.info(f"✅ Saved summary scores to: {summary_path}")
 
 metrics_avg_path = valohai.outputs().path(f'metrics_theme_vs_reviews_avg_{model_name}_{dataset_name}.csv')
 avg_metrics_df.to_csv(metrics_avg_path, index=False)
-logging.info(f"✅ Saved summary scores to: {summary_path}")
