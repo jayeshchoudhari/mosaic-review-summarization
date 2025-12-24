@@ -428,10 +428,17 @@
   
 - step:
     name: peersum_theme_summary_vs_source_reviews_eval
-    image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
-    environment: r6i-xlarge
+    image: pytorch/pytorch:1.13.1-cuda11.6-cudnn8-runtime
+    environment: r6i-8xlarge
+    # environment: g5-xlarge
     command:
-      - pip install -r requirements/create_summary_req.txt
+      - apt-get update && apt-get install -y git
+      # Create a virtual environment (highly recommended)
+      - python -m venv venv
+      - source venv/bin/activate
+      - pip install -r requirements/peersum_theme_summary_vs_source_reviews_eval_req.txt
+      - pip install --force-reinstall "httpx==0.27.2" # to resolve an error with openai
+      - python3 -m spacy download en_core_web_sm
       - python src/theme_summary_vs_source_review_eval.py {parameters}
     parameters:
       - name: datasetname
@@ -452,6 +459,9 @@
         optional: false
       - name: data_all_reviews
         default: datum://{parameter:vhdatasetname} # this is coming from Lapata's paper
+        optional: false
+      - name: model
+        default: model://alignscore-large-v2/1
         optional: false
 
 ########################################################
@@ -493,16 +503,30 @@
           inputs:
             - name: opinion_clustering_no_cluster
             - name: opinion_clustering_with_cluster
+      
+      - name: peersum_theme_summary_vs_source_reviews_eval
+        type: execution
+        step: peersum_theme_summary_vs_source_reviews_eval
+        override:
+          inputs:
+            - name: theme_summary_output
+            - name: model
+              default: model://alignscore-large-v2/1
     
     edges:
       ### Define the data dependencies between steps
       - [peersum_extract-final-themes.output.extract_final_themes_output_llama_3.1_70b_peersum_annotated.parquet, peersum_llm-output-validation.input.validationinput]
-      # - [peersum_extract-final-themes.output.extract_final_themes_output_llama_3.1_70b_space.parquet, llm-output-validation.input.validationinput]
+      # - [peersum_extract-final-themes.output.extract_final_themes_output_gpt_4.1_peersum_annotated.parquet, peersum_llm-output-validation.input.validationinput]
       - [peersum_llm-output-validation.output.validation_output_llama_3.1_70b_peersum_annotated.parquet, peersum_process-llm-output-post-validation.input.process_llm_input]
-      # - [peersum_llm-output-validation.output.validation_output_llama_3.1_70b_space.parquet, process-llm-output-post-validation.input.process_llm_input]
+      # - [peersum_llm-output-validation.output.validation_output_gpt_4.1_peersum_annotated.parquet, peersum_process-llm-output-post-validation.input.process_llm_input]
       - [peersum_process-llm-output-post-validation.output.absa_output_llama_3.1_70b_peersum_annotated.parquet, peersum_opinion-clustering.input.theme_extraction_output]
+      # - [peersum_process-llm-output-post-validation.output.absa_output_gpt_4.1_peersum_annotated.parquet, peersum_opinion-clustering.input.theme_extraction_output]
       - [peersum_opinion-clustering.output.opinion_clustering_no_cluster_llama_3.1_70b_peersum_annotated.parquet, peersum_theme-level-summary.input.opinion_clustering_no_cluster]
+      # - [peersum_opinion-clustering.output.opinion_clust/ering_no_cluster_gpt_4.1_peersum_annotated.parquet, peersum_theme-level-summary.input.opinion_clustering_no_cluster]
       - [peersum_opinion-clustering.output.opinion_clustering_with_cluster_llama_3.1_70b_peersum_annotated.parquet, peersum_theme-level-summary.input.opinion_clustering_with_cluster]
+      # - [peersum_opinion-clustering.output.opinion_clustering_with_cluster_gpt_4.1_peersum_annotated.parquet, peersum_theme-level-summary.input.opinion_clustering_with_cluster]
+      - [peersum_theme-level-summary.output.product_theme_summary_llama_3.1_70b_peersum_annotated.parquet, peersum_theme_summary_vs_source_reviews_eval.input.theme_summary_output]
+      # - [peersum_theme-level-summary.output.product_theme_summary_gpt_4.1_peersum_annotated.parquet, peersum_theme_summary_vs_source_reviews_eval.input.theme_summary_output]
     
     # Pipeline parameters
     parameters:
@@ -514,6 +538,7 @@
           - process-llm-output-post-validation.parameters.datasetname
           - peersum_opinion-clustering.parameters.datasetname
           - peersum_theme-level-summary.parameters.datasetname
+          - peersum_theme_summary_vs_source_reviews_eval.parameters.datasetname
         default: peersum_annotated
       - name: modelname
         targets:
@@ -522,10 +547,13 @@
           - peersum_process-llm-output-post-validation.parameters.modelname
           - peersum_opinion-clustering.parameters.modelname
           - peersum_theme-level-summary.parameters.modelname
+          - peersum_theme_summary_vs_source_reviews_eval.parameters.modelname
         default: llama_3.1_70b
+        # default: gpt_4.1
       - name: vhdatasetname
         targets:
           - peersum_extract-final-themes.parameters.vhdatasetname
+          - peersum_theme_summary_vs_source_reviews_eval.parameters.vhdatasetname
         default: peersum_annotated_reviews
 
 ########################################################

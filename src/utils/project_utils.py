@@ -157,7 +157,7 @@ def llm_model_call_with_schema(system_prompt, user_prompt, model, provider, stag
             
             if stage == 'initial_model_run':
                 # Select the appropriate schema based on dataset
-                if dataset_name == "peersum":
+                if dataset_name == "peersum" or dataset_name == "peersum_annotated":
                     schema_class = PeerSUMReviewAnalysis
                 else:  # default to space
                     schema_class = SpaceReviewAnalysis
