@@ -1,0 +1,5 @@
+Given the theme name and definition, an opinion snippet, and the full text, decide whether the opinion belongs to the theme.
+theme_name: {theme_name}
+theme_definition: {theme_definition}
+input_text: {input_text}
+opinion: {opinion}

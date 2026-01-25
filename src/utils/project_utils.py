@@ -240,11 +240,11 @@ def llm_model_call(system_prompt, user_prompt, model, provider="openai"):
         if provider == "togetherai":
             from together import Together
             client = Together(api_key=os.environ.get("TOGETHER_API_KEY"))
-            print(f"Using TogetherAI client with model: {model}")
+            # print(f"Using TogetherAI client with model: {model}")
         else:  # default to openai
             from openai import OpenAI
             client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
-            print(f"Using OpenAI client with model: {model}")
+            # print(f"Using OpenAI client with model: {model}")
         
         # Use json_object response format instead of Pydantic schema
         response_format = {"type": "json_object"}

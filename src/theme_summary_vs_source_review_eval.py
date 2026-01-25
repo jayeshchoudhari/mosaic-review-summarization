@@ -6,7 +6,6 @@ import csv
 import json
 import nltk
 nltk.download('punkt_tab')
-from evaluators import calculate_alignscore
 
 # Setup logging
 logging.basicConfig(
@@ -275,48 +274,6 @@ def calculate_prf_for_reviews(model_df, ground_truth_df, review_text_df, verbose
                 'f1': f
             })
     
-    # Print detailed debug info
-    if verbose:
-        print("\n" + "="*100)
-        print("DETAILED RAW DATA PER PRODUCT × FACET")
-        print("="*100)
-        
-        for entry in debug_data:
-            print(f"\n{'─'*80}")
-            print(f"Product: {entry['productcode']} | Facet: {entry['facet']}")
-            print(f"{'─'*80}")
-            
-            print(f"\n  📌 GROUND TRUTH Fragments ({len(entry['gt_fragments'])} total):")
-            if entry['gt_fragments']:
-                for i, frag in enumerate(entry['gt_fragments'][:5]):
-                    print(f"     [{i+1}] Review: {frag['reviewid']}")
-                    print(f"         Fragment: \"{frag['fragment'][:100]}{'...' if len(frag['fragment']) > 100 else ''}\"")
-                if len(entry['gt_fragments']) > 5:
-                    print(f"     ... and {len(entry['gt_fragments']) - 5} more")
-            else:
-                print("     (none)")
-            
-            print(f"\n  🤖 MODEL Fragments ({len(entry['model_fragments'])} total):")
-            if entry['model_fragments']:
-                for i, frag in enumerate(entry['model_fragments'][:5]):
-                    print(f"     [{i+1}] Review: {frag['reviewid']}")
-                    print(f"         Fragment: \"{frag['fragment'][:100]}{'...' if len(frag['fragment']) > 100 else ''}\"")
-                if len(entry['model_fragments']) > 5:
-                    print(f"     ... and {len(entry['model_fragments']) - 5} more")
-            else:
-                print("     (none)")
-            
-            print(f"\n  📊 WORD-LEVEL STATISTICS:")
-            print(f"     Total words across all reviews: {entry['total_words_in_reviews']}")
-            print(f"     Ground truth words marked (1s): {entry['gt_words_marked']}")
-            print(f"     Model words marked (1s):        {entry['model_words_marked']}")
-            print(f"     Overlapping words (both = 1):   {entry['overlap_words']}")
-            
-            print(f"\n  📈 METRICS (with +1 smoothing):")
-            print(f"     Recall    = ({entry['overlap_words']}+1) / ({entry['gt_words_marked']}+1) = {entry['recall']:.4f}")
-            print(f"     Precision = ({entry['overlap_words']}+1) / ({entry['model_words_marked']}+1) = {entry['precision']:.4f}")
-            print(f"     F1        = {entry['f1']:.4f}")
-    
     # Average across all products
     final_results = {}
     for key in results:
@@ -332,22 +289,6 @@ def calculate_prf_for_reviews(model_df, ground_truth_df, review_text_df, verbose
     all_reviews_metrics_df = pd.DataFrame(all_reviews_metrics_data)
     
     return final_results, debug_df, theme_metrics_df, all_reviews_metrics_df
-
-# print("\n" + "="*100)
-# print("FINAL RESULTS - Model vs BR")
-# print("="*100)
-# for facet, scores in results_br.items():
-#     print(f"{facet}: R={scores['recall']:.4f}, P={scores['precision']:.4f}, F1={scores['f1']:.4f}")
-
-# # Average of both (as reported in the paper)
-# print("\n" + "="*100)
-# print("FINAL RESULTS - Average (Model vs ZE+BR)")
-# print("="*100)
-# for facet in results_ze:
-#     avg_r = (results_ze[facet]['recall'] + results_br[facet]['recall']) / 2
-#     avg_p = (results_ze[facet]['precision'] + results_br[facet]['precision']) / 2
-#     avg_f1 = (results_ze[facet]['f1'] + results_br[facet]['f1']) / 2
-#     print(f"{facet}: R={avg_r:.4f}, P={avg_p:.4f}, F1={avg_f1:.4f}")
 
 # Get parameters
 dataset_name = valohai.parameters("datasetname").value
@@ -416,78 +357,73 @@ logging.info(f"Products after merge: {merged_df['productcode'].nunique()}")
 logging.info(f"Themes after merge: {merged_df['theme'].nunique()}")
 
 # Calculate AlignScore
-# logging.info("\n" + "="*60)
-# logging.info("Calculating AlignScore (Theme Summary vs Source Reviews)")
-# logging.info("="*60)
+logging.info("\n" + "="*60)
+logging.info("Calculating AlignScore (Theme Summary vs Source Reviews)")
+logging.info("="*60)
 
-# # Load AlignScore checkpoint
-# checkpoint_path = valohai.inputs("model").path()
-# logging.info(f"AlignScore checkpoint: {checkpoint_path}")
+# Load AlignScore checkpoint
+checkpoint_path = valohai.inputs("model").path()
+logging.info(f"AlignScore checkpoint: {checkpoint_path}")
 
-# # Import AlignScore evaluator
-# from evaluators.alignscore import AlignScoreEvaluator
+# Import AlignScore evaluator
+from evaluators.alignscore import AlignScoreEvaluator
 
-# # Initialize evaluator
-# evaluator = AlignScoreEvaluator(
-#     model_name="roberta-large",
-#     checkpoint_path=checkpoint_path,
-#     use_gpu=True,
-#     batch_size=4,
-#     evaluation_mode="nli_sp"
-# )
+# Initialize evaluator
+evaluator = AlignScoreEvaluator(
+    model_name="roberta-large",
+    checkpoint_path=checkpoint_path,
+    use_gpu=True,
+    batch_size=4,
+    evaluation_mode="nli_sp"
+)
 
-# # Prepare data for AlignScore
-# sources = []
-# claims = []
+# Prepare data for AlignScore
+sources = []
+claims = []
 
-# for idx, row in merged_df.iterrows():
-#     all_source_reviews = row['all_source_reviews']
-#     theme_summary = row['theme_summary']
+for idx, row in merged_df.iterrows():
+    all_source_reviews = row['all_source_reviews']
+    theme_summary = row['theme_summary']
     
-#     # Handle None/null values
-#     if pd.isna(all_source_reviews) or all_source_reviews is None:
-#         all_source_reviews = ""
-#     if pd.isna(theme_summary) or theme_summary is None:
-#         theme_summary = ""
+    # Handle None/null values
+    if pd.isna(all_source_reviews) or all_source_reviews is None:
+        all_source_reviews = ""
+    if pd.isna(theme_summary) or theme_summary is None:
+        theme_summary = ""
     
-#     sources.append(all_source_reviews)
-#     claims.append(theme_summary)
+    sources.append(all_source_reviews)
+    claims.append(theme_summary)
 
-# # Compute AlignScore
-# logging.info(f"Computing AlignScore for {len(sources)} theme summaries...")
-# alignscore_scores = evaluator.compute_alignscore(sources, claims)
+# Compute AlignScore
+logging.info(f"Computing AlignScore for {len(sources)} theme summaries...")
+alignscore_scores = evaluator.compute_alignscore(sources, claims)
 
-# # Add scores to dataframe
-# merged_df['alignscore'] = alignscore_scores
+# Add scores to dataframe
+merged_df['alignscore'] = alignscore_scores
 
-# # Save detailed row-level scores
-# logging.info("\n" + "="*60)
-# logging.info("Saving Results")
-# logging.info("="*60)
+# Save detailed row-level scores
+logging.info("\n" + "="*60)
+logging.info("Saving Results")
+logging.info("="*60)
 
-# detailed_path = valohai.outputs().path(f'alignscore_theme_vs_reviews_detailed_{model_name}_{dataset_name}.csv')
-# merged_df.to_csv(detailed_path, index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
-# create_alias(detailed_path, f'alignscore_theme_vs_reviews_detailed_{model_name}_{dataset_name}_current')
-# logging.info(f"✅ Saved detailed scores to: {detailed_path}")
-# logging.info(f"   Rows: {len(merged_df)}")
+detailed_path = valohai.outputs().path(f'alignscore_theme_vs_reviews_detailed_{model_name}_{dataset_name}.csv')
+merged_df.to_csv(detailed_path, index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
 
 # # Aggregate by data_type
-# summary_df = merged_df.groupby('data_type', as_index=False).agg({
-#     'alignscore': 'mean',
-#     'productcode': 'nunique',
-#     'theme': 'count'
-# })
-# summary_df = summary_df.rename(columns={
-#     'alignscore': 'mean_alignscore',
-#     'productcode': 'product_count',
-#     'theme': 'theme_count'
-# })
+summary_df = merged_df.groupby('data_type', as_index=False).agg({
+    'alignscore': 'mean',
+    'productcode': 'nunique',
+    'theme': 'count'
+})
+summary_df = summary_df.rename(columns={
+    'alignscore': 'mean_alignscore',
+    'productcode': 'product_count',
+    'theme': 'theme_count'
+})
 
-# # Save aggregated summary
-# summary_path = valohai.outputs().path(f'alignscore_theme_vs_reviews_summary_{model_name}_{dataset_name}.csv')
-# summary_df.to_csv(summary_path, index=False)
-# create_alias(summary_path, f'alignscore_theme_vs_reviews_summary_{model_name}_{dataset_name}_current')
-# logging.info(f"✅ Saved summary scores to: {summary_path}")
+# Save aggregated summary
+summary_path = valohai.outputs().path(f'alignscore_theme_vs_reviews_summary_{model_name}_{dataset_name}.csv')
+summary_df.to_csv(summary_path, index=False)
 
 
 # ========== USAGE ==========
