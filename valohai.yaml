@@ -1,30 +1,4 @@
 ########################################################
-## Steps for validating human annotated text fragment of Peersum dataset
-- step:
-    name: peersum-human-annotated-text-fragment-validation
-    image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
-    environment: r6i-xlarge
-    command:
-      - pip install -r requirements/theme_constrained_opinion_extraction_req.txt
-      - python src/peersum_human_annotated_text_fragment_validation.py {parameters}
-    inputs:
-      - name: peersum_annotated_data_ze
-        default: datum://peersum_deepdive_ze
-        optional: false
-      - name: peersum_annotated_data_br
-        default: datum://peersum_deepdive_br
-        optional: false
-    parameters:
-      - name: modelname
-        optional: false
-        type: string
-        # default: gpt-4.1-mini
-        default: gpt-4o-mini
-
-########################################################
-
-
-########################################################
 ## Steps for hyperparameter tuning for Hdbscan
 ########################################################
 - step:
