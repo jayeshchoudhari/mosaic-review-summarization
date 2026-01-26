@@ -14,6 +14,9 @@ openai_api_key = os.environ.get("OPENAI_API_KEY")
 client = OpenAI(api_key=openai_api_key)
 max_cost = config["max_daily_cost"]
 
+dataset_name = valohai.parameters("datasetname").value
+print(f"Dataset name: {dataset_name}")
+
 # Define the tokenizer based on the OpenAI model you are using
 def count_tokens(text, model_name):
     encoding = tiktoken.encoding_for_model(model_name)
@@ -200,13 +203,14 @@ def process_reviews_multithreaded(df, user_prompt_template, system_prompt, opena
     return pd.concat(results, ignore_index=True)
 
 # read the parquet data
-vi_reviews_data = pd.read_parquet(valohai.inputs("peersum_all_reviews").path())
+vi_reviews_data = pd.read_parquet(valohai.inputs("input_data").path())
 print("Size of training Data {}".format(vi_reviews_data.shape))
-# vi_reviews_data = vi_reviews_data.sample(n=100, random_state=42)
+vi_reviews_data = vi_reviews_data.sample(n=100, random_state=42)
+
 # Read prompts
-with open('prompts/peersum/initial_theme_extraction/peersum_initial_theme_extraction_system_prompt.txt', 'r', encoding='utf-8') as f:
+with open(f'prompts/{dataset_name}/initial_theme_extraction/{dataset_name}_initial_theme_extraction_system_prompt.txt', 'r', encoding='utf-8') as f:
     initial_theme_extraction_system_prompt = f.read()
-with open('prompts/peersum/initial_theme_extraction/peersum_initial_theme_extraction_user_prompt.txt', 'r', encoding='utf-8') as f:
+with open(f'prompts/{dataset_name}/initial_theme_extraction/{dataset_name}_initial_theme_extraction_user_prompt.txt', 'r', encoding='utf-8') as f:
     initial_theme_extraction_user_prompt = f.read()
 
 # calculate openAI cost before processing the data
@@ -244,6 +248,6 @@ end = time.time()
 print("total time taken for the OpenAI model output: ", end - start)
 
 # saving training and inference data post data processing
-llm_prompt_output_path = valohai.outputs().path("peersum_initial_theme_extraction_output.parquet")
+llm_prompt_output_path = valohai.outputs().path(f"{dataset_name}_initial_theme_extraction_output.parquet")
 output_df.to_parquet(llm_prompt_output_path)
-create_alias(llm_prompt_output_path, "peersum_initial_theme_extraction_output_current")
+create_alias(llm_prompt_output_path, f"{dataset_name}_initial_theme_extraction_output_current")

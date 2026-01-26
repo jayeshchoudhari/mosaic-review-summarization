@@ -122,3 +122,17 @@ theme_summary_provider_redundancy_testing: "openai"
 # theme_evaluation_provider_redundancy_testing: "openai"
 theme_evaluation_model_redundancy_testing: 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo' 
 theme_evaluation_provider_redundancy_testing: 'togetherai'
+
+#######################################################
+## config for comparing golden summary vs our AI generated summary for sentiment score
+# product_summary_comparison_provider: "openai"
+# product_summary_comparison_model: "gpt-4.1-mini"
+
+theme_summary_comparison_provider: 'togetherai'
+theme_summary_comparison_model: 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo'
+
+product_summary_comparison_provider: 'togetherai'
+product_summary_comparison_model: 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo'
+
+# product_summary_comparison_provider: 'openai'
+# product_summary_comparison_model: "gpt-4.1-mini"

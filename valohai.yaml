@@ -5,7 +5,7 @@
     image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
     environment: r6i-xlarge
     command:
-      - pip install -r requirements/extract_final_themes_req.txt
+      - pip install -r requirements/theme_constrained_opinion_extraction_req.txt
       - python src/peersum_human_annotated_text_fragment_validation.py {parameters}
     inputs:
       - name: peersum_annotated_data_ze
@@ -54,7 +54,7 @@
 - step:
     name: dataset-prep-opinion-redundancy-testing
     environment: r6i-xlarge
-    image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
+    image: docker-public.prod.viatorsystems.com/vi-ml-process-data/production:python-3.11
     command:
       - pip install -r requirements/dataset_prep_opinion_redundancy_req.txt
       - python src/dataset_prep_opinion_redundancy_testing.py {parameters}
@@ -90,14 +90,35 @@
     image: python:3.10
     environment: r6i-xlarge
     command:
-      - pip install -r requirements/extract_initial_themes_req.txt
-      - python src/extract_initial_themes.py {parameters}
+      - pip install -r requirements/unconstrained_theme_generation_req.txt
+      - python src/unconstrained_theme_generation.py {parameters}
     inputs:
-      # - name: lapata_space_all_reviews
-      #   default: datum://lapata_space_all_reviews
-      #   optional: false
-      - name: peersum_all_reviews
-        default: datum://peersum_all_reviews
+      - name: input_data
+        # default: datum://peersum_all_reviews
+        default: datum://lapata_space_all_reviews
+        optional: false
+    parameters:
+      - name: datasetname
+        optional: false
+        type: string
+        default: peersum
+        # default: space
+
+########################################################
+## Steps for theme refinement and consolidation starts here
+########################################################
+
+- step:
+    name: theme-refinement-and-consolidation
+    image: docker-public.prod.viatorsystems.com/vi-ml-process-data/production:python-3.11
+    environment: r6i-xlarge
+    command:
+      - pip install -r requirements/theme_refinement_and_consolidation_req.txt
+      - python src/theme_refinement_and_consolidation.py {parameters}
+    inputs:
+      - name: inital_theme_extraction_output
+        default: datum://peersum_initial_theme_extraction_output_current
+        # default: datum://space_initial_theme_extraction_output_current
         optional: false
 
 ########################################################
@@ -108,8 +129,8 @@
     image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
     environment: r6i-xlarge
     command:
-      - pip install -r requirements/extract_final_themes_req.txt
-      - python src/extract_final_themes.py {parameters}
+      - pip install -r requirements/theme_constrained_opinion_extraction_req.txt
+      - python src/theme_constrained_opinion_extraction.py {parameters}
     parameters:
       - name: datasetname
         optional: false
@@ -136,7 +157,7 @@
     image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
     environment: r6i-xlarge
     command:
-      - pip install -r requirements/extract_final_themes_req.txt
+      - pip install -r requirements/theme_constrained_opinion_extraction_req.txt
       - python src/llm_output_validation.py {parameters}
     parameters:
       - name: datasetname
@@ -162,7 +183,7 @@
     image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
     environment: r6i-xlarge
     command:
-      - pip install -r requirements/extract_final_themes_req.txt
+      - pip install -r requirements/theme_constrained_opinion_extraction_req.txt
       - python src/process_llm_output_post_validation.py {parameters}
     parameters:
       - name: datasetname
@@ -317,6 +338,41 @@
         optional: false
 
 ########################################################
+## Steps for space deep dive
+########################################################
+
+- step:
+    name: calculate-sentiment-score
+    image: docker-public.prod.viatorsystems.com/vi-ml-process-data/production:python-3.11
+    environment: r6i-xlarge
+    command:
+      - pip install -r requirements/space_deep_dive_req.txt
+      - python src/calculate_sentiment_score.py {parameters}
+    inputs:
+      - name: product_theme_summary_space
+        default: datum://product_theme_summary_llama_3.1_70b_space_current
+        optional: false
+      - name: space_test_df
+        optional: false
+        default: datum://lapata_space_golden_summary
+
+- step:
+    name: calculate-theme-coverage
+    image: docker-public.prod.viatorsystems.com/vi-ml-process-data/production:python-3.11
+    environment: r6i-xlarge
+    command:
+      - pip install -r requirements/space_deep_dive_req.txt
+      - python src/calculate_theme_coverage.py {parameters}
+    inputs:
+      - name: product_summary_space
+        default: datum://product_summary_llama_3.1_70b_space_current
+        optional: false
+      - name: space_test_df
+        optional: false
+        default: datum://lapata_space_golden_summary
+
+
+########################################################
 ## Steps for evaluating precision, recall and f1 for Peersum dataset using ground truth
 ########################################################
 
@@ -325,8 +381,8 @@
     image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
     environment: r6i-xlarge
     command:
-      - pip install -r requirements/extract_final_themes_req.txt
-      - python src/extract_final_themes.py {parameters}
+      - pip install -r requirements/theme_constrained_opinion_extraction_req.txt
+      - python src/theme_constrained_opinion_extraction.py {parameters}
     parameters:
       - name: datasetname
         optional: false
@@ -350,7 +406,7 @@
     image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
     environment: r6i-xlarge
     command:
-      - pip install -r requirements/extract_final_themes_req.txt
+      - pip install -r requirements/theme_constrained_opinion_extraction_req.txt
       - python src/llm_output_validation.py {parameters}
     parameters:
       - name: datasetname
@@ -375,7 +431,7 @@
     image: docker-public.prod.viatorsystems.com/vi-ml-train-model/production:python-3.11
     environment: r6i-xlarge
     command:
-      - pip install -r requirements/extract_final_themes_req.txt
+      - pip install -r requirements/theme_constrained_opinion_extraction_req.txt
       - python src/process_llm_output_post_validation.py {parameters}
     parameters:
       - name: datasetname

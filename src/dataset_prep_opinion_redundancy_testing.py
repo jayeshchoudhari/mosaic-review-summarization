@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import pandas as pd
 import valohai
 import random
@@ -25,105 +26,101 @@ opinion_clustering_subset = opinion_clustering[opinion_clustering['opinion_sourc
 print(opinion_clustering_subset[['ProductCode', 'theme', 'sentiment', 'opinion']].drop_duplicates().shape)
 
 
-# # Load globally (do this only once)
-# model = SentenceTransformer('all-MiniLM-L6-v2')
+# Load globally (do this only once)
+model = SentenceTransformer('all-MiniLM-L6-v2')
 
-# def compute_cluster_cohesion(cluster_texts):
-#     """
-#     Compute intra-cluster cohesion metrics for a list of text members.
+def compute_cluster_cohesion(cluster_texts):
+    """
+    Compute intra-cluster cohesion metrics for a list of text members.
 
-#     Args:
-#         cluster_texts (list[str] or np.ndarray): Sentences/reviews in a cluster.
+    Args:
+        cluster_texts (list[str] or np.ndarray): Sentences/reviews in a cluster.
 
-#     Returns:
-#         dict with:
-#             - avg_pairwise_similarity
-#             - avg_distance_from_centroid
-#             - num_members
-#     """
-#     # Ensure it's a Python list
-#     if not isinstance(cluster_texts, list):
-#         cluster_texts = list(cluster_texts)
+    Returns:
+        dict with:
+            - avg_pairwise_similarity
+            - avg_distance_from_centroid
+            - num_members
+    """
+    # Ensure it's a Python list
+    if not isinstance(cluster_texts, list):
+        cluster_texts = list(cluster_texts)
 
-#     if len(cluster_texts) < 2:
-#         return {
-#             'avg_pairwise_similarity': None,
-#             'avg_distance_from_centroid': None,
-#             'num_members': len(cluster_texts)
-#         }
+    if len(cluster_texts) < 2:
+        return {
+            'avg_pairwise_similarity': None,
+            'avg_distance_from_centroid': None,
+            'num_members': len(cluster_texts)
+        }
 
-#     # Encode all sentences
-#     embeddings = model.encode(cluster_texts, convert_to_tensor=True, normalize_embeddings=True)
+    # Encode all sentences
+    embeddings = model.encode(cluster_texts, convert_to_tensor=True, normalize_embeddings=True)
 
-#     # 1️⃣ Average pairwise similarity
-#     sim_matrix = util.cos_sim(embeddings, embeddings)
-#     n = len(cluster_texts)
-#     avg_pairwise_sim = (sim_matrix.sum() - n) / (n**2 - n)
+    # 1️⃣ Average pairwise similarity
+    sim_matrix = util.cos_sim(embeddings, embeddings)
+    n = len(cluster_texts)
+    avg_pairwise_sim = (sim_matrix.sum() - n) / (n**2 - n)
 
-#     # 2️⃣ Average distance from centroid
-#     centroid = embeddings.mean(dim=0, keepdim=True)
-#     centroid_distances = 1 - util.cos_sim(embeddings, centroid)
-#     avg_centroid_dist = centroid_distances.mean().item()
+    # 2️⃣ Average distance from centroid
+    centroid = embeddings.mean(dim=0, keepdim=True)
+    centroid_distances = 1 - util.cos_sim(embeddings, centroid)
+    avg_centroid_dist = centroid_distances.mean().item()
 
-#     return {
-#         'avg_pairwise_similarity': avg_pairwise_sim.item(),
-#         'avg_distance_from_centroid': avg_centroid_dist,
-#         'num_members': n
-#     }
+    return {
+        'avg_pairwise_similarity': avg_pairwise_sim.item(),
+        'avg_distance_from_centroid': avg_centroid_dist,
+        'num_members': n
+    }
 
-# import pandas as pd
-# from concurrent.futures import ThreadPoolExecutor, as_completed
-# from tqdm import tqdm
+def compute_all_cluster_cohesion(cluster_details, max_workers=8):
+    """
+    Compute cohesion metrics for all clusters in the DataFrame.
 
-# def compute_all_cluster_cohesion(cluster_details, max_workers=8):
-#     """
-#     Compute cohesion metrics for all clusters in the DataFrame.
+    Args:
+        cluster_details (pd.DataFrame): Must have ['ProductCode', 'theme', 'cluster_id', 'cluster_members']
+        max_workers (int): Number of threads for parallel execution.
 
-#     Args:
-#         cluster_details (pd.DataFrame): Must have ['ProductCode', 'theme', 'cluster_id', 'cluster_members']
-#         max_workers (int): Number of threads for parallel execution.
+    Returns:
+        pd.DataFrame: with columns ['ProductCode', 'theme', 'cluster_id', 'avg_pairwise_similarity', 'avg_distance_from_centroid', 'num_members']
+    """
 
-#     Returns:
-#         pd.DataFrame: with columns ['ProductCode', 'theme', 'cluster_id', 'avg_pairwise_similarity', 'avg_distance_from_centroid', 'num_members']
-#     """
+    # Ensure required columns exist
+    required_cols = {'ProductCode', 'theme', 'cluster_id', 'cluster_members'}
+    if not required_cols.issubset(cluster_details.columns):
+        raise ValueError(f"Missing required columns: {required_cols - set(cluster_details.columns)}")
 
-#     # Ensure required columns exist
-#     required_cols = {'ProductCode', 'theme', 'cluster_id', 'cluster_members'}
-#     if not required_cols.issubset(cluster_details.columns):
-#         raise ValueError(f"Missing required columns: {required_cols - set(cluster_details.columns)}")
+    # Prepare groups
+    groups = cluster_details.groupby(['ProductCode', 'theme', 'cluster_id'])
 
-#     # Prepare groups
-#     groups = cluster_details.groupby(['ProductCode', 'theme', 'cluster_id'])
+    results = []
 
-#     results = []
+    def process_group(key, group):
+        product, theme, cluster_id = key
+        cluster_texts = group['cluster_members'].values[0]
+        metrics = compute_cluster_cohesion(cluster_texts)
+        metrics.update({
+            'ProductCode': product,
+            'theme': theme,
+            'cluster_id': cluster_id
+        })
+        return metrics
 
-#     def process_group(key, group):
-#         product, theme, cluster_id = key
-#         cluster_texts = group['cluster_members'].values[0]
-#         metrics = compute_cluster_cohesion(cluster_texts)
-#         metrics.update({
-#             'ProductCode': product,
-#             'theme': theme,
-#             'cluster_id': cluster_id
-#         })
-#         return metrics
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = {executor.submit(process_group, key, group): key for key, group in groups}
 
-#     with ThreadPoolExecutor(max_workers=max_workers) as executor:
-#         futures = {executor.submit(process_group, key, group): key for key, group in groups}
+        for future in tqdm(as_completed(futures), total=len(futures), desc="Computing cluster cohesion"):
+            try:
+                results.append(future.result())
+            except Exception as e:
+                key = futures[future]
+                print(f"⚠️ Error processing group {key}: {e}")
 
-#         for future in tqdm(as_completed(futures), total=len(futures), desc="Computing cluster cohesion"):
-#             try:
-#                 results.append(future.result())
-#             except Exception as e:
-#                 key = futures[future]
-#                 print(f"⚠️ Error processing group {key}: {e}")
+    # Convert to DataFrame
+    result_df = pd.DataFrame(results)
+    return result_df
 
-#     # Convert to DataFrame
-#     result_df = pd.DataFrame(results)
-#     return result_df
-
-# cluster_quality_df = compute_all_cluster_cohesion(cluster_details, max_workers=64)
-cluster_quality_df = pd.read_csv(valohai.inputs("cluster_quality").path())
+cluster_quality_df = compute_all_cluster_cohesion(cluster_details, max_workers=64)
+# cluster_quality_df = pd.read_csv(valohai.inputs("cluster_quality").path())
 print(cluster_quality_df.shape)
 
 # picking only those clusters where inter cluster distance is minimal
@@ -144,13 +141,6 @@ print(opinion_clustering_subset.shape)
 
 # checking primary key
 print(opinion_clustering_subset[['ProductCode', 'theme', 'sentiment']].drop_duplicates().shape)
-
-# Randomly select 10 opinions per ProductCode x theme x sentiment
-# opinion_clustering_sampled = opinion_clustering_subset.groupby(['ProductCode', 'theme', 'sentiment'], group_keys=False).apply(
-#     lambda x: x.sample(n=min(config["select_n_opinions_unclustered"], len(x)), random_state=42)
-# ).reset_index(drop=True)
-# print(opinion_clustering_sampled.shape)
-
 
 # -----------------------------
 # Helper: MMR Selection
