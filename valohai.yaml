@@ -1,27 +1,4 @@
 ########################################################
-## Steps for hyperparameter tuning for Hdbscan
-########################################################
-- step:
-    name: hdbscan-hyperparameter-tuning
-    image: pytorch/pytorch:2.1.2-cuda12.1-cudnn8-runtime
-    environment: r6i-8xlarge
-    command:
-      - pip install -r requirements/opinion_clustering_req.txt
-      - python src/clustering_hdbscan_hyperparameters.py {parameters}
-    inputs:
-      - name: processed_data
-        default: datum://processed_data_current
-        optional: false
-    parameters:
-      - name: emergency_prod_override
-        optional: true
-        type: string
-      - name: vh_env_kind
-        optional: false
-        type: string
-        default: prd
-
-########################################################
 ## Steps for opinion redundancy testing starts here
 ########################################################
 
@@ -60,7 +37,7 @@
 ## Steps for initial theme extraction starts here
 ########################################################
 - step:
-    name: intial-theme-extraction
+    name: initial-theme-extraction
     image: python:3.10
     environment: r6i-xlarge
     command:
@@ -69,7 +46,7 @@
     inputs:
       - name: input_data
         # default: datum://peersum_all_reviews
-        default: datum://lapata_space_all_reviews
+        default: datum://space_all_reviews
         optional: false
     parameters:
       - name: datasetname
