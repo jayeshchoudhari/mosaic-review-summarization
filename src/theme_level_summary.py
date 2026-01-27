@@ -1,4 +1,3 @@
-import valohai
 import pandas as pd
 import os
 import time
@@ -8,21 +7,13 @@ import numpy as np
 import warnings
 warnings.filterwarnings("ignore")
 
-from utils import create_alias
-from utils.auth import init_secrets
 import logging
 import json
 from utils.project_utils import llm_model_call
 # Removed Pydantic imports since we're using json_object response format
 from concurrent.futures import ThreadPoolExecutor, as_completed
-import nltk
-nltk.download("punkt")
-nltk.download('punkt_tab')
-from utils.push.vh_utils import get_config
-# Get config yaml as dictionary
-config = get_config()
-# Initialize secrets
-init_secrets()
+import argparse
+from pathlib import Path
 
 logging.info(f">>> Execution is running with the following environment variables: {list(os.environ.keys())}")
 
@@ -45,7 +36,11 @@ def extract_summary(json_str):
     except Exception as e:
         return None
 
-def summarize_opinions_parallel(df, system_prompt, user_prompt, max_threads=64):
+def _safe_tag(s: str) -> str:
+    return "".join(ch if ch.isalnum() else "_" for ch in s).strip("_")
+
+
+def summarize_opinions_parallel(df, system_prompt, user_prompt, model: str, provider: str, max_threads=64):
     """
     Generate theme-level summaries for opinions using parallel processing with LLM.
     
@@ -112,7 +107,7 @@ def summarize_opinions_parallel(df, system_prompt, user_prompt, max_threads=64):
                     # perc_positive_opinions=pct_positive,
                     # perc_negative_opinions=pct_negative
                 )
-                _, raw_output, token_usage_this_call = llm_model_call(system_prompt, user_prompt_formatted, config["theme_summary_model"], config["theme_summary_provider"])
+                _, raw_output, token_usage_this_call = llm_model_call(system_prompt, user_prompt_formatted, model, provider)
                 
                 if raw_output is None:
                     raise Exception("LLM call returned None response")
@@ -216,169 +211,120 @@ def summarize_opinions_parallel(df, system_prompt, user_prompt, max_threads=64):
     
     return pd.DataFrame(results), pd.DataFrame(skipped_results) if skipped_results else None
 
-# Read appropriate input based on config flag
-if config['skip_opinion_clustering_flag'] == 1:
-    # Read non-clustered output
-    review_themes_data = pd.read_parquet(valohai.inputs("opinion_clustering_no_cluster").path())
-    review_themes_data = review_themes_data[review_themes_data['data_type'] == 'test']
-    print("📖 Reading non-clustered opinion data")
-else:
-    # Read clustered output
-    review_themes_data = pd.read_parquet(valohai.inputs("opinion_clustering_with_cluster").path())
-    review_themes_data = review_themes_data[review_themes_data['data_type'] == 'test']
-    print("📖 Reading clustered opinion data")
 
-# review_themes_data = review_themes_data.sample(n=20, random_state=42)
-print("Shape of input data", review_themes_data.shape)
-review_themes_data = review_themes_data[review_themes_data['sentiment'].isin(['positive', 'negative'])]
-print("Shape of input data after filtering for positive and negative sentiments", review_themes_data.shape)
-
-dataset_name = valohai.parameters("datasetname").value
-model_name = valohai.parameters("modelname").value
-
-if dataset_name == 'space':
-# filtering for only those 6 themes that are present in SPACE dataset
-    if config['top_6_theme_as_per_space_dataset']:
-        SPACE_6_THEMES = ['Cleanliness', 'Rooms', 'Location', 'Staff & Service', 'Food', 'Building & Facilities']
-        
-        # Filter to 6 themes
-        review_themes_data_final = review_themes_data[review_themes_data['theme'].isin(SPACE_6_THEMES)]
-        print("Shape of input data after filtering for 6 themes", review_themes_data_final.shape)
-        
-        print(f"\n{'='*60}")
-        print(f"📊 SPACE 6-THEME MODE (No Opinion Count Filtering)")
-        print(f"{'='*60}")
-        
+def _run_theme_level_summary(
+    review_themes_data: pd.DataFrame,
+    dataset_name: str,
+    provider: str,
+    model: str,
+    output_dir: Path,
+    space_top6_only: bool,
+    count_themes_used_for_product_summary: int,
+) -> None:
+    if dataset_name == 'space':
+        # filtering for only those 6 themes that are present in SPACE dataset
+        if space_top6_only:
+            SPACE_6_THEMES = ['Cleanliness', 'Rooms', 'Location', 'Staff & Service', 'Food', 'Building & Facilities']
+            review_themes_data_final = review_themes_data[review_themes_data['theme'].isin(SPACE_6_THEMES)]
+        else:
+            # Select top N themes per product based on opinion_count (no minimum threshold)
+            opinion_count_per_theme = review_themes_data.groupby(
+                ['productcode', 'data_type', 'theme'], as_index=False
+            ).size().rename(columns={'size': 'opinion_count'})
+            top_n = count_themes_used_for_product_summary
+            opinion_count_per_theme['rank'] = opinion_count_per_theme.groupby('productcode')['opinion_count'].rank(
+                ascending=False,
+                method='first'
+            )
+            top_n_themes = opinion_count_per_theme[opinion_count_per_theme['rank'] <= top_n]
+            review_themes_data_final = review_themes_data.merge(
+                top_n_themes[['productcode', 'data_type', 'theme']],
+                on=['productcode', 'data_type', 'theme'],
+                how='inner'
+            )
     else:
-        print(f"\n{'='*60}")
-        print(f"📊 DYNAMIC THEME SELECTION (Top-N per Product)")
-        print(f"{'='*60}")
-        print(f"   Initial data shape: {review_themes_data.shape}")
+        # PeerSum: filter to 5 main themes
+        PEERSUM_5_THEMES = ['Advancement', 'Novelty', 'Clarity', 'Compliance', 'Soundness']
+        review_themes_data_final = review_themes_data[review_themes_data['theme'].isin(PEERSUM_5_THEMES)]
 
-        # Calculate opinion count per product x theme
-        opinion_count_per_theme = review_themes_data.groupby(
-            ['productcode', 'data_type', 'theme'], as_index=False
-        ).size().rename(columns={'size': 'opinion_count'})
-
-        print(f"   Total product x theme combinations: {len(opinion_count_per_theme)}")
-
-        # Select top N themes per product based on opinion_count (no minimum threshold)
-        top_n = config['count_themes_used_for_product_summary']
-
-        # Rank themes within each product (descending by opinion_count)
-        opinion_count_per_theme['rank'] = opinion_count_per_theme.groupby('productcode')['opinion_count'].rank(
-            ascending=False, 
-            method='first'  # First occurrence wins in case of tie
-        )
-
-        # Select only top N themes per product
-        top_n_themes = opinion_count_per_theme[opinion_count_per_theme['rank'] <= top_n]
-
-        print(f"\n{'='*60}")
-        print(f"📊 Top {top_n} Themes per Product Selection")
-        print(f"{'='*60}")
-        print(f"   Themes before top-N selection: {len(opinion_count_per_theme)}")
-        print(f"   Themes after top-N selection: {len(top_n_themes)}")
-        print(f"   Themes excluded by top-N filter: {len(opinion_count_per_theme) - len(top_n_themes)}")
-
-        # Check how many products have fewer than N themes
-        products_with_fewer_themes = top_n_themes.groupby('productcode').size()
-        products_below_n = (products_with_fewer_themes < top_n).sum()
-
-        print(f"\n   Products with fewer than {top_n} themes: {products_below_n}")
-        if products_below_n > 0:
-            print(f"   ⚠️  {products_below_n} products have fewer than {top_n} themes")
-        print(f"{'='*60}\n")
-
-        # Merge to keep only top N themes
-        review_themes_data_final = review_themes_data.merge(
-            top_n_themes[['productcode', 'data_type', 'theme']],
-            on=['productcode', 'data_type', 'theme'],
-            how='inner'
-        )
-        
-        print(f"📊 Final data shape: {review_themes_data_final.shape}")
-        print(f"📊 Unique products: {review_themes_data_final['productcode'].nunique()}")
-        print(f"📊 Unique themes: {review_themes_data_final['theme'].nunique()}")
-        print(f"📊 Product x theme combinations: {review_themes_data_final.groupby(['productcode', 'theme']).ngroups}\n")
-else:
-    print(f"📊 PEERSUM DATA PROCESSING")
-    print(f"   Initial data shape: {review_themes_data.shape}")
-    
-    # Filter to 5 main PeerSUM themes (exclude "Other")
-    PEERSUM_5_THEMES = ['Advancement', 'Novelty', 'Clarity', 'Compliance', 'Soundness']
-    review_themes_data_final = review_themes_data[
-        review_themes_data['theme'].isin(PEERSUM_5_THEMES)
-    ]
-    print(f"   After filtering to 5 themes: {review_themes_data_final.shape}")
-    print(f"   Unique papers: {review_themes_data_final['productcode'].nunique()}")
-    print(f"   Unique themes: {review_themes_data_final['theme'].nunique()}")
-    print(f"   Unique paper x theme combinations: {review_themes_data_final.groupby(['productcode', 'theme']).ngroups}")
-
-print(f"{'='*60}")
-print(f"📊 FINAL DATA FOR THEME SUMMARY GENERATION")
-print(f"{'='*60}")
-print(f"   Rows: {review_themes_data_final.shape[0]}")
-print(f"   Unique products: {review_themes_data_final['productcode'].nunique()}")
-print(f"   Unique themes (total): {review_themes_data_final['theme'].nunique()}")
-print(f"   Unique product x theme combinations: {review_themes_data_final.groupby(['productcode', 'theme']).ngroups}")
-print(f"{'='*60}\n")
-
-if dataset_name == 'peersum_annotated':
-    with open('prompts/peersum/theme_summary/peersum_theme_summary_system_prompt_from_paper.txt', 'r', encoding='utf-8') as f:
-        system_prompt = f.read()
-    with open('prompts/peersum/theme_summary/peersum_theme_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
-        user_prompt = f.read()
-else:
+    # Read prompts
     with open(f'prompts/{dataset_name}/theme_summary/{dataset_name}_theme_summary_system_prompt_from_paper.txt', 'r', encoding='utf-8') as f:
         system_prompt = f.read()
     with open(f'prompts/{dataset_name}/theme_summary/{dataset_name}_theme_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
         user_prompt = f.read()
 
-# Set max_threads based on provider to handle TogetherAI server overload
-max_threads = 32 if config["theme_summary_provider"] == "togetherai" else 64
-theme_summary_df, skipped_themes_df = summarize_opinions_parallel(review_themes_data_final, system_prompt, user_prompt, max_threads=max_threads)
+    max_threads = 32 if provider == "togetherai" else 64
+    theme_summary_df, _skipped_themes_df = summarize_opinions_parallel(
+        review_themes_data_final,
+        system_prompt,
+        user_prompt,
+        model=model,
+        provider=provider,
+        max_threads=max_threads
+    )
 
-# Add word count column for theme_summary
-theme_summary_df['summary_word_count'] = theme_summary_df['theme_summary'].apply(
-    lambda x: len(x.split()) if pd.notna(x) and x is not None else 0
-)
+    theme_summary_df['summary_word_count'] = theme_summary_df['theme_summary'].apply(
+        lambda x: len(x.split()) if pd.notna(x) and x is not None else 0
+    )
 
-logging.info(f"Shape of theme summary dataframe: {theme_summary_df.shape}")
-print("null check", theme_summary_df.isnull().sum())
+    # Token usage aggregation (optional)
+    if 'token_usage_this_iteration' in theme_summary_df.columns:
+        total_input_tokens = 0
+        total_output_tokens = 0
+        total_total_tokens = 0
+        total_api_calls = 0
+        total_cached_tokens = 0
 
-# Extract token usage data and save as CSV (single row with aggregated totals)
-if 'token_usage_this_iteration' in theme_summary_df.columns:
-    total_input_tokens = 0
-    total_output_tokens = 0
-    total_total_tokens = 0
-    total_api_calls = 0
-    total_cached_tokens = 0
-    
-    for idx, row in theme_summary_df.iterrows():
-        token_usage = row['token_usage_this_iteration']
-        if isinstance(token_usage, dict):
-            total_input_tokens += token_usage.get('input_tokens', 0)
-            total_output_tokens += token_usage.get('output_tokens', 0)
-            total_total_tokens += token_usage.get('total_tokens', 0)
-            total_api_calls += token_usage.get('api_calls', 0)
-            total_cached_tokens += token_usage.get('cached_tokens', 0)
-    
-    # Create single row DataFrame with aggregated totals
-    token_usage_df = pd.DataFrame([{
-        'total_input_tokens': total_input_tokens,
-        'total_output_tokens': total_output_tokens,
-        'total_total_tokens': total_total_tokens,
-        'total_api_calls': total_api_calls,
-        'total_cached_tokens': total_cached_tokens
-    }])
-    
-    token_usage_path_csv = valohai.outputs().path('token_usage_theme_level_summary.csv')
-    token_usage_df.to_csv(token_usage_path_csv, index=False)
-    create_alias(token_usage_path_csv, 'token_usage_theme_level_summary_current')
-    logging.info(f"Saved token usage data: {token_usage_df.shape}")
+        for _, row in theme_summary_df.iterrows():
+            token_usage = row['token_usage_this_iteration']
+            if isinstance(token_usage, dict):
+                total_input_tokens += token_usage.get('input_tokens', 0)
+                total_output_tokens += token_usage.get('output_tokens', 0)
+                total_total_tokens += token_usage.get('total_tokens', 0)
+                total_api_calls += token_usage.get('api_calls', 0)
+                total_cached_tokens += token_usage.get('cached_tokens', 0)
 
-# saving to valohai
-theme_summary_df_save_path_parquet = valohai.outputs().path(f'product_theme_summary_{model_name}_{dataset_name}.parquet')
-theme_summary_df.to_parquet(theme_summary_df_save_path_parquet, index=False)
-create_alias(theme_summary_df_save_path_parquet, f'product_theme_summary_{model_name}_{dataset_name}_current')
+        token_usage_df = pd.DataFrame([{
+            'total_input_tokens': total_input_tokens,
+            'total_output_tokens': total_output_tokens,
+            'total_total_tokens': total_total_tokens,
+            'total_api_calls': total_api_calls,
+            'total_cached_tokens': total_cached_tokens
+        }])
+        token_usage_df.to_csv(output_dir / 'token_usage_theme_level_summary.csv', index=False)
+
+    model_name_safe = _safe_tag(model)
+    out_path = output_dir / f'product_theme_summary_{model_name_safe}_{dataset_name}.parquet'
+    theme_summary_df.to_parquet(out_path, index=False)
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Theme-level summary generation (local runner, no Valohai).")
+    ap.add_argument("--opinion-clustering-input-path", required=True, help="Path to opinion_clustering_with_cluster_*.parquet")
+    ap.add_argument("--datasetname", choices=["peersum", "space"], required=True)
+    ap.add_argument("--provider", choices=["openai", "togetherai"], required=True)
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--output-dir", required=True)
+    ap.add_argument("--space-dynamic-topn", action="store_true", help="If set (SPACE only), pick top-N themes per product instead of fixed 6.")
+    ap.add_argument("--count-themes-used-for-product-summary", type=int, default=6)
+    args = ap.parse_args()
+
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # Read clustered output
+    review_themes_data = pd.read_parquet(args.opinion_clustering_input_path)
+    review_themes_data = review_themes_data[review_themes_data['data_type'] == 'test']
+    print("📖 Reading clustered opinion data")
+    print("Shape of input data", review_themes_data.shape)
+    review_themes_data = review_themes_data[review_themes_data['sentiment'].isin(['positive', 'negative'])]
+    print("Shape of input data after filtering for positive and negative sentiments", review_themes_data.shape)
+
+    _run_theme_level_summary(
+        review_themes_data=review_themes_data,
+        dataset_name=args.datasetname,
+        provider=args.provider,
+        model=args.model,
+        output_dir=output_dir,
+        space_top6_only=(not args.space_dynamic_topn),
+        count_themes_used_for_product_summary=args.count_themes_used_for_product_summary,
+    )

@@ -1,4 +1,3 @@
-import valohai
 import torch
 import pandas as pd
 import numpy as np
@@ -8,15 +7,27 @@ import hdbscan
 from tqdm import tqdm
 from sentence_transformers import SentenceTransformer
 import tiktoken
-from utils import create_alias
-from utils.push.vh_utils import get_config
-# Get config yaml as dictionary
-config = get_config()
+import argparse
+from pathlib import Path
+
+
+def _safe_tag(s: str) -> str:
+    return "".join(ch if ch.isalnum() else "_" for ch in s).strip("_")
+
+
+# Defaults (from configs/config_dev.yaml)
+DEFAULT_CLUSTER_OPINIONS_MODEL = "all-mpnet-base-v2"
+DEFAULT_MIN_CLUSTER_SIZE = 10
+DEFAULT_MIN_SAMPLES = 5
+DEFAULT_NUM_REPRESENTATIVES = 3
+DEFAULT_CLUSTER_SELECTION_EPSILON = 0.05
+DEFAULT_DIVERSITY = 0.3
+DEFAULT_MIN_OPINIONS_THRESHOLD = 20
 
 # -------------------------
 # 1. Function to get embeddings
 # -------------------------
-embed_model = SentenceTransformer('all-mpnet-base-v2')
+embed_model = SentenceTransformer(DEFAULT_CLUSTER_OPINIONS_MODEL)
 
 def get_embeddings(texts, batch_size=1024):
     """
@@ -341,247 +352,226 @@ def compress_opinions(opinion_mapping_df):
 
     return final_df
 
-review_themes_data = pd.read_parquet(valohai.inputs("theme_extraction_output").path())
-print("Shape of input data", review_themes_data.shape)
-review_themes_data = review_themes_data[~(review_themes_data['theme'].isin(['Other', '']))]
-print("Shape of input data after removing Other and empty themes", review_themes_data.shape)
 
-dataset_name = valohai.parameters("datasetname").value
-model_name = valohai.parameters("modelname").value
+def _run_opinion_clustering(
+    review_themes_data: pd.DataFrame,
+    output_dir: Path,
+    model_name: str,
+    model_name_safe: str,
+    dataset_name: str,
+    min_cluster_size: int,
+    min_samples: int,
+    num_representatives: int,
+    diversity: float,
+    cluster_selection_epsilon: float,
+    min_opinions_threshold: int,
+) -> None:
+    """
+    Local execution body (no Valohai). Writes all outputs to output_dir.
+    """
+    # Sentiment stats before clustering
+    sentiment_stats = review_themes_data.groupby(['productcode', 'theme']).agg({
+        'sentiment': [
+            lambda x: (x == 'positive').sum(),
+            lambda x: (x == 'negative').sum(),
+            lambda x: (x == 'neutral').sum(),
+            lambda x: (x == 'positive').mean() * 100,
+            lambda x: (x == 'negative').mean() * 100,
+        ],
+        'opinion': 'count'
+    }).reset_index()
+    sentiment_stats.columns = [
+        'productcode', 'theme',
+        'count_positive_opinions', 'count_negative_opinions', 'count_neutral_opinions',
+        'pct_positive', 'pct_negative', 'original_opinion_count'
+    ]
 
-# Group by ProductCode and theme to calculate sentiment statistics
-sentiment_stats = review_themes_data.groupby(['productcode', 'theme']).agg({
-    'sentiment': [
-        lambda x: (x == 'positive').sum(),  # count_positive_opinions
-        lambda x: (x == 'negative').sum(),  # count_negative_opinions
-        lambda x: (x == 'neutral').sum(),  # count_negative_opinions
-        lambda x: (x == 'positive').mean() * 100,  # pct_positive
-        lambda x: (x == 'negative').mean() * 100   # pct_negative
-    ],
-    'opinion': 'count'  # unique_opinion_count
-}).reset_index()
+    review_themes_data = pd.merge(review_themes_data, sentiment_stats, on=['productcode', 'theme'], how='left')
+    review_themes_data = review_themes_data[[
+        'productcode', 'data_type', 'theme', 'opinion', 'sentiment',
+        'count_positive_opinions', 'count_negative_opinions', 'count_neutral_opinions',
+        'pct_positive', 'pct_negative', 'original_opinion_count'
+    ]].drop_duplicates()
 
-# Flatten column names
-sentiment_stats.columns = ['productcode', 'theme', 'count_positive_opinions', 'count_negative_opinions', 'count_neutral_opinions', 'pct_positive', 'pct_negative', 'original_opinion_count']
+    # Save non-clustered
+    print("💾 Saving non-clustered version...")
+    opinions_df_no_cluster = review_themes_data.copy()
+    opinions_df_no_cluster['clustering_performed'] = False
+    opinions_df_no_cluster_path = output_dir / f'opinion_clustering_no_cluster_{model_name_safe}_{dataset_name}.parquet'
+    opinions_df_no_cluster.to_parquet(opinions_df_no_cluster_path, index=False)
+    print(f"✅ Saved non-clustered version: {opinions_df_no_cluster.shape}")
 
-# Merge the sentiment statistics back to the main dataframe
-review_themes_data = pd.merge(review_themes_data, sentiment_stats, 
-                                       on=['productcode', 'theme'], how='left')
+    # Clustering
+    print("🔄 Running opinion clustering...")
+    cluster_details_df, opinion_mapping_df, clustering_stats_df = map_opinions_to_clusters(
+        review_themes_data,
+        min_cluster_size,
+        min_samples,
+        num_representatives,
+        diversity,
+        cluster_selection_epsilon,
+        min_opinions_threshold,
+    )
+    opinions_df_final = compress_opinions(opinion_mapping_df)
 
-review_themes_data = review_themes_data[['productcode', 'data_type', 'theme', 'opinion', 'sentiment', 'count_positive_opinions', 'count_negative_opinions', 'count_neutral_opinions', 'pct_positive', 'pct_negative', 'original_opinion_count']].drop_duplicates()
+    # Sentiment stats after clustering
+    print("📊 Calculating sentiment statistics after clustering...")
+    sentiment_stats_after = opinions_df_final.groupby(['productcode', 'theme']).agg({
+        'sentiment': [
+            lambda x: (x == 'positive').sum(),
+            lambda x: (x == 'negative').sum(),
+            lambda x: (x == 'neutral').sum(),
+            lambda x: (x == 'positive').mean() * 100 if len(x) > 0 else 0,
+            lambda x: (x == 'negative').mean() * 100 if len(x) > 0 else 0
+        ],
+        'opinion': 'count'
+    }).reset_index()
+    sentiment_stats_after.columns = [
+        'productcode', 'theme',
+        'count_positive_opinions_after',
+        'count_negative_opinions_after',
+        'count_neutral_opinions_after',
+        'pct_positive_after',
+        'pct_negative_after',
+        'unique_opinion_count_after'
+    ]
 
-# Always save non-clustered version first
-print("💾 Saving non-clustered version...")
-opinions_df_no_cluster = review_themes_data.copy()
-opinions_df_no_cluster['clustering_performed'] = False
-opinions_df_no_cluster_path = valohai.outputs().path(f'opinion_clustering_no_cluster_{model_name}_{dataset_name}.parquet')
-opinions_df_no_cluster.to_parquet(opinions_df_no_cluster_path, index=False)
-create_alias(opinions_df_no_cluster_path, f'opinion_clustering_no_cluster_{model_name}_{dataset_name}_current')
-print(f"✅ Saved non-clustered version: {opinions_df_no_cluster.shape}")
+    opinions_df_final = pd.merge(opinions_df_final, sentiment_stats, on=['productcode', 'theme'], how='left')
+    opinions_df_final = pd.merge(opinions_df_final, sentiment_stats_after, on=['productcode', 'theme'], how='left')
 
-# Always perform clustering and save clustered version
-print("🔄 Running opinion clustering...")
-cluster_details_df, opinion_mapping_df, clustering_stats_df = map_opinions_to_clusters(
-    review_themes_data, 
-    config['min_cluster_size'], 
-    config['min_samples'], 
-    config['num_representatives'], 
-    config['diversity'], 
-    config['cluster_selection_epsilon'],
-    config['min_opinions_threshold_for_clustering']
-)
-
-opinions_df_final = compress_opinions(opinion_mapping_df)
-
-# Calculate sentiment statistics AFTER clustering at productcode × theme level
-print("📊 Calculating sentiment statistics after clustering...")
-sentiment_stats_after = opinions_df_final.groupby(['productcode', 'theme']).agg({
-    'sentiment': [
-        lambda x: (x == 'positive').sum(),  # count_positive_opinions_after
-        lambda x: (x == 'negative').sum(),  # count_negative_opinions_after
-        lambda x: (x == 'neutral').sum(),   # count_neutral_opinions_after
-        lambda x: (x == 'positive').mean() * 100 if len(x) > 0 else 0,  # pct_positive_after
-        lambda x: (x == 'negative').mean() * 100 if len(x) > 0 else 0   # pct_negative_after
-    ],
-    'opinion': 'count'  # unique_opinion_count_after
-}).reset_index()
-
-# Flatten column names
-sentiment_stats_after.columns = [
-    'productcode', 'theme',
-    'count_positive_opinions_after', 
-    'count_negative_opinions_after',
-    'count_neutral_opinions_after',
-    'pct_positive_after',
-    'pct_negative_after',
-    'unique_opinion_count_after'
-]
-
-# Merge sentiment statistics BEFORE clustering (from original data)
-opinions_df_final = pd.merge(
-    opinions_df_final,
-    sentiment_stats,
-    on=['productcode', 'theme'],
-    how='left'
-)
-
-# Merge sentiment statistics AFTER clustering
-opinions_df_final = pd.merge(
-    opinions_df_final,
-    sentiment_stats_after,
-    on=['productcode', 'theme'],
-    how='left'
-)
-
-# Rename columns to preserve before-clustering values and use after-clustering as current
-opinions_df_final = opinions_df_final.rename(columns={
-    # Preserve before-clustering values with suffix
-    'count_positive_opinions': 'count_positive_opinions_before',
-    'count_negative_opinions': 'count_negative_opinions_before',
-    'count_neutral_opinions': 'count_neutral_opinions_before',
-    'pct_positive': 'pct_positive_before',
-    'pct_negative': 'pct_negative_before',
-    'original_opinion_count': 'unique_opinion_count_before',
-    # Use after-clustering values as current (for downstream code)
-    'count_positive_opinions_after': 'count_positive_opinions',
-    'count_negative_opinions_after': 'count_negative_opinions',
-    'count_neutral_opinions_after': 'count_neutral_opinions',
-    'pct_positive_after': 'pct_positive',
-    'pct_negative_after': 'pct_negative',
-    'unique_opinion_count_after': 'unique_opinion_count'
-})
-
-# Add original_opinion_count as alias for backward compatibility with theme_level_summary.py
-opinions_df_final['original_opinion_count'] = opinions_df_final['unique_opinion_count_before']
-
-print(opinions_df_final.shape)
-
-# Add clustering_performed flag at productcode × theme × sentiment level
-# Check which productcode × theme × sentiment groups had clustering performed
-# A group had clustering if cluster_id is non-null for that specific sentiment group
-clustering_flag_df = (
-    opinion_mapping_df
-    .groupby(['productcode', 'theme', 'sentiment'], as_index=False)
-    .agg({
-        'cluster_id': lambda x: x.notna().any()  # True if any cluster_id is non-null in this sentiment group
+    opinions_df_final = opinions_df_final.rename(columns={
+        'count_positive_opinions': 'count_positive_opinions_before',
+        'count_negative_opinions': 'count_negative_opinions_before',
+        'count_neutral_opinions': 'count_neutral_opinions_before',
+        'pct_positive': 'pct_positive_before',
+        'pct_negative': 'pct_negative_before',
+        'original_opinion_count': 'unique_opinion_count_before',
+        'count_positive_opinions_after': 'count_positive_opinions',
+        'count_negative_opinions_after': 'count_negative_opinions',
+        'count_neutral_opinions_after': 'count_neutral_opinions',
+        'pct_positive_after': 'pct_positive',
+        'pct_negative_after': 'pct_negative',
+        'unique_opinion_count_after': 'unique_opinion_count',
     })
-    .rename(columns={'cluster_id': 'clustering_performed'})
-)
+    opinions_df_final['original_opinion_count'] = opinions_df_final['unique_opinion_count_before']
 
-# Merge the flag into opinions_df_final
-opinions_df_final = pd.merge(
-    opinions_df_final,
-    clustering_flag_df,
-    on=['productcode', 'theme', 'sentiment'],
-    how='left'
-)
-
-# Fill any missing values with False (shouldn't happen, but safety check)
-opinions_df_final['clustering_performed'] = opinions_df_final['clustering_performed'].fillna(False)
-
-# Save all clustering-related outputs
-print("💾 Saving clustered version and statistics...")
-cluster_details_df = cluster_details_df[pd.notnull(cluster_details_df['cluster_id'])]
-
-# Initialize tiktoken encoder for token counting
-encoding = tiktoken.encoding_for_model('gpt-4')
-
-# Helper function to count tokens for a Series of opinions
-def count_tokens_for_opinions(opinions_series):
-    """Count total tokens for a pandas Series of opinions"""
-    if opinions_series is None or len(opinions_series) == 0:
-        return 0
-    total_tokens = 0
-    for opinion in opinions_series:
-        if pd.notna(opinion) and isinstance(opinion, str):
-            total_tokens += len(encoding.encode(opinion))
-    return total_tokens
-
-# Calculate original unique opinion count and token count at productcode × theme × sentiment level
-original_stats_df = (
-    review_themes_data
-    .groupby(['productcode', 'theme', 'sentiment'], as_index=False)
-    .agg(
-        original_unique_opinion_count=('opinion', 'count'),
-        original_token_count=('opinion', lambda x: count_tokens_for_opinions(x))
+    clustering_flag_df = (
+        opinion_mapping_df
+        .groupby(['productcode', 'theme', 'sentiment'], as_index=False)
+        .agg({'cluster_id': lambda x: x.notna().any()})
+        .rename(columns={'cluster_id': 'clustering_performed'})
     )
-)
+    opinions_df_final = pd.merge(opinions_df_final, clustering_flag_df, on=['productcode', 'theme', 'sentiment'], how='left')
+    opinions_df_final['clustering_performed'] = opinions_df_final['clustering_performed'].fillna(False)
 
-# Calculate token count after clustering at productcode × theme × sentiment level
-after_clustering_stats_df = (
-    opinions_df_final
-    .groupby(['productcode', 'theme', 'sentiment'], as_index=False)
-    .agg(
-        unique_opinion_count_after_clustering=('opinion', 'count'),
-        token_count_after_clustering=('opinion', lambda x: count_tokens_for_opinions(x))
+    # Token diffs
+    cluster_details_df = cluster_details_df[pd.notnull(cluster_details_df['cluster_id'])]
+    encoding = tiktoken.encoding_for_model('gpt-4')
+
+    def count_tokens_for_opinions(opinions_series):
+        if opinions_series is None or len(opinions_series) == 0:
+            return 0
+        total_tokens = 0
+        for opinion in opinions_series:
+            if pd.notna(opinion) and isinstance(opinion, str):
+                total_tokens += len(encoding.encode(opinion))
+        return total_tokens
+
+    original_stats_df = (
+        review_themes_data
+        .groupby(['productcode', 'theme', 'sentiment'], as_index=False)
+        .agg(
+            original_unique_opinion_count=('opinion', 'count'),
+            original_token_count=('opinion', lambda x: count_tokens_for_opinions(x)),
+        )
     )
-)
 
-# Merge original and after-clustering stats
-unique_opinion_diff_df = pd.merge(
-    after_clustering_stats_df,
-    original_stats_df,
-    on=['productcode', 'theme', 'sentiment'],
-    how='left'
-)
+    after_clustering_stats_df = (
+        opinions_df_final
+        .groupby(['productcode', 'theme', 'sentiment'], as_index=False)
+        .agg(
+            unique_opinion_count_after_clustering=('opinion', 'count'),
+            token_count_after_clustering=('opinion', lambda x: count_tokens_for_opinions(x)),
+        )
+    )
 
-# Fill any missing original counts with 0 (shouldn't happen, but safety check)
-unique_opinion_diff_df['original_unique_opinion_count'] = unique_opinion_diff_df['original_unique_opinion_count'].fillna(0)
-unique_opinion_diff_df['original_token_count'] = unique_opinion_diff_df['original_token_count'].fillna(0)
+    unique_opinion_diff_df = pd.merge(
+        after_clustering_stats_df, original_stats_df,
+        on=['productcode', 'theme', 'sentiment'],
+        how='left'
+    )
+    unique_opinion_diff_df['original_unique_opinion_count'] = unique_opinion_diff_df['original_unique_opinion_count'].fillna(0)
+    unique_opinion_diff_df['original_token_count'] = unique_opinion_diff_df['original_token_count'].fillna(0)
+    unique_opinion_diff_df['unique_opinion_count_diff'] = (
+        unique_opinion_diff_df['original_unique_opinion_count'] -
+        unique_opinion_diff_df['unique_opinion_count_after_clustering']
+    )
+    unique_opinion_diff_df['token_count_diff'] = (
+        unique_opinion_diff_df['original_token_count'] -
+        unique_opinion_diff_df['token_count_after_clustering']
+    )
 
-# Calculate the differences
-unique_opinion_diff_df['unique_opinion_count_diff'] = (
-    unique_opinion_diff_df['original_unique_opinion_count'] - 
-    unique_opinion_diff_df['unique_opinion_count_after_clustering']
-)
-unique_opinion_diff_df['token_count_diff'] = (
-    unique_opinion_diff_df['original_token_count'] - 
-    unique_opinion_diff_df['token_count_after_clustering']
-)
+    # Save outputs
+    output_dir.mkdir(parents=True, exist_ok=True)
+    unique_opinion_diff_df.to_csv(output_dir / 'unique_opinion_count_diff.csv', index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
+    cluster_details_df.to_csv(output_dir / 'cluster_details.csv', index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
+    cluster_details_df.to_parquet(output_dir / 'cluster_details.parquet', index=False)
+    opinion_mapping_df.to_csv(output_dir / 'opinion_cluster_mapping.csv', index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
+    opinion_mapping_df.to_parquet(output_dir / 'opinion_cluster_mapping.parquet', index=False)
 
-unique_opinion_diff_df_path_csv = valohai.outputs().path('unique_opinion_count_diff.csv')
-unique_opinion_diff_df.to_csv(unique_opinion_diff_df_path_csv, index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
+    opinions_df_with_cluster_path = output_dir / f'opinion_clustering_with_cluster_{model_name_safe}_{dataset_name}.parquet'
+    opinions_df_final.to_parquet(opinions_df_with_cluster_path, index=False)
+    print(f"✅ Saved clustered version ({model_name}): {opinions_df_final.shape}")
 
-# Save all clustering outputs
-cluster_details_df_path_csv = valohai.outputs().path('cluster_details.csv')
-cluster_details_df.to_csv(cluster_details_df_path_csv, index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
+    if len(clustering_stats_df) > 0:
+        all_cluster_sizes = [item for sublist in clustering_stats_df['number_of_opinions_per_cluster'] for item in sublist]
+        avg_cluster_size = sum(all_cluster_sizes) / len(all_cluster_sizes) if all_cluster_sizes else 0
+        clustering_stats_df = pd.DataFrame([{
+            'count_of_clusters_formed': clustering_stats_df['count_of_clusters_formed'].sum(),
+            'average_cluster_size': avg_cluster_size,
+            'min_samples': clustering_stats_df['min_samples'].iloc[0],
+            'cluster_selection_epsilon': clustering_stats_df['cluster_selection_epsilon'].iloc[0],
+        }])
+    else:
+        clustering_stats_df = pd.DataFrame(columns=['count_of_clusters_formed', 'average_cluster_size', 'min_samples', 'cluster_selection_epsilon'])
 
-cluster_details_df_path_parquet = valohai.outputs().path('cluster_details.parquet')
-cluster_details_df.to_parquet(cluster_details_df_path_parquet, index=False)
-create_alias(cluster_details_df_path_parquet, 'cluster_details_current')
+    clustering_stats_df.to_csv(output_dir / 'clustering_statistics.csv', index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
 
-opinion_mapping_df_path_csv = valohai.outputs().path('opinion_cluster_mapping.csv')
-opinion_mapping_df.to_csv(opinion_mapping_df_path_csv, index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Opinion clustering (local runner, no Valohai).")
+    ap.add_argument("--theme-extraction-output-path", required=True, help="ABSA output parquet (from step3).")
+    ap.add_argument("--datasetname", choices=["peersum", "space"], required=True)
+    ap.add_argument("--model", required=True, help="Model tag used to name outputs (does not affect clustering).")
+    ap.add_argument("--output-dir", required=True)
+    ap.add_argument("--min-cluster-size", type=int, default=DEFAULT_MIN_CLUSTER_SIZE)
+    ap.add_argument("--min-samples", type=int, default=DEFAULT_MIN_SAMPLES)
+    ap.add_argument("--num-representatives", type=int, default=DEFAULT_NUM_REPRESENTATIVES)
+    ap.add_argument("--cluster-selection-epsilon", type=float, default=DEFAULT_CLUSTER_SELECTION_EPSILON)
+    ap.add_argument("--diversity", type=float, default=DEFAULT_DIVERSITY)
+    ap.add_argument("--min-opinions-threshold", type=int, default=DEFAULT_MIN_OPINIONS_THRESHOLD)
+    args = ap.parse_args()
 
-opinion_mapping_df_path_parquet = valohai.outputs().path('opinion_cluster_mapping.parquet')
-opinion_mapping_df.to_parquet(opinion_mapping_df_path_parquet, index=False)
-create_alias(opinion_mapping_df_path_parquet, 'opinion_mapping_current')
+    dataset_name = args.datasetname
+    model_name = args.model
+    model_name_safe = _safe_tag(model_name)
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
 
-# Save clustered version as separate file
-# model_name = 'llama_3.1_70B'
-opinions_df_with_cluster_path = valohai.outputs().path(f'opinion_clustering_with_cluster_{model_name}_{dataset_name}.parquet')
-opinions_df_final.to_parquet(opinions_df_with_cluster_path, index=False)
-alias_name = f"opinion_clustering_with_cluster_{model_name}_{dataset_name}_current"
-create_alias(opinions_df_with_cluster_path, alias_name)
-print(f"✅ Saved clustered version ({model_name}): {opinions_df_final.shape}")
+    review_themes_data = pd.read_parquet(args.theme_extraction_output_path)
+    print("Shape of input data", review_themes_data.shape)
+    review_themes_data = review_themes_data[~(review_themes_data['theme'].isin(['Other', '']))]
+    print("Shape of input data after removing Other and empty themes", review_themes_data.shape)
 
-# Handle clustering statistics
-if len(clustering_stats_df) > 0:
-    # Flatten all cluster sizes and calculate average
-    all_cluster_sizes = [item for sublist in clustering_stats_df['number_of_opinions_per_cluster'] for item in sublist]
-    avg_cluster_size = sum(all_cluster_sizes) / len(all_cluster_sizes) if all_cluster_sizes else 0
-    
-    clustering_stats_df = pd.DataFrame([{
-        'count_of_clusters_formed': clustering_stats_df['count_of_clusters_formed'].sum(),
-        'average_cluster_size': avg_cluster_size,
-        'min_samples': clustering_stats_df['min_samples'].iloc[0],
-        'cluster_selection_epsilon': clustering_stats_df['cluster_selection_epsilon'].iloc[0]
-    }])
-else:
-    # Create empty DataFrame with correct columns if no clustering was performed
-    clustering_stats_df = pd.DataFrame(columns=['count_of_clusters_formed', 'average_cluster_size', 'min_samples', 'cluster_selection_epsilon'])
-
-# Save clustering statistics
-clustering_stats_path_csv = valohai.outputs().path('clustering_statistics.csv')
-clustering_stats_df.to_csv(clustering_stats_path_csv, index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
-create_alias(clustering_stats_path_csv, 'clustering_stats_current')
+    _run_opinion_clustering(
+        review_themes_data=review_themes_data,
+        output_dir=output_dir,
+        model_name=model_name,
+        model_name_safe=model_name_safe,
+        dataset_name=dataset_name,
+        min_cluster_size=args.min_cluster_size,
+        min_samples=args.min_samples,
+        num_representatives=args.num_representatives,
+        diversity=args.diversity,
+        cluster_selection_epsilon=args.cluster_selection_epsilon,
+        min_opinions_threshold=args.min_opinions_threshold,
+    )

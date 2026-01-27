@@ -1,5 +1,3 @@
-import valohai
-from utils import create_alias
 import pandas as pd
 #taking care of warnings
 import warnings
@@ -10,12 +8,8 @@ from utils.project_utils import calculate_openai_cost, llm_model_call
 # Removed Pydantic imports since we're using json_object response format
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
-import nltk
-nltk.download("punkt")
-nltk.download('punkt_tab')
-from utils.push.vh_utils import get_config
-# Get config yaml as dictionary
-config = get_config()
+import argparse
+from pathlib import Path
 
 logging.info(f">>> Execution is running with the following environment variables: {list(os.environ.keys())}")
 
@@ -49,7 +43,11 @@ def extract_summary(json_str):
     except Exception as e:
         return None
 
-def summarize_product_summary_parallel(df, system_prompt, user_prompt, max_threads=32):
+
+def _safe_tag(s: str) -> str:
+    return "".join(ch if ch.isalnum() else "_" for ch in s).strip("_")
+
+def summarize_product_summary_parallel(df, system_prompt, user_prompt, model: str, provider: str, max_threads=32):
     """
     Generate product-level summaries from theme summaries using parallel processing with LLM.
     
@@ -79,7 +77,7 @@ def summarize_product_summary_parallel(df, system_prompt, user_prompt, max_threa
         for attempt in range(max_retries):
             try:
                 user_prompt_formatted = user_prompt.format(placeholder=theme_summary_with_theme_names)
-                _, raw_output, token_usage_this_call = llm_model_call(system_prompt, user_prompt_formatted, config["product_summary_model"], config["product_summary_provider"])
+                _, raw_output, token_usage_this_call = llm_model_call(system_prompt, user_prompt_formatted, model, provider)
                 
                 if raw_output is None:
                     raise Exception("LLM call returned None response")
@@ -129,66 +127,80 @@ def summarize_product_summary_parallel(df, system_prompt, user_prompt, max_threa
     
     return pd.DataFrame(results)
 
-# review_themes_data = pd.read_parquet(valohai.inputs("theme_extraction_output").path())
-# print("Shape of input data", review_themes_data.shape)
+def _run_product_level_summary(
+    product_theme_summary: pd.DataFrame,
+    dataset_name: str,
+    provider: str,
+    model: str,
+    output_dir: Path,
+    count_themes_used_for_product_summary: int,
+) -> None:
+    model_name_safe = _safe_tag(model)
 
-product_theme_summary = pd.read_parquet(valohai.inputs("theme_summary").path())
-print("Shape of input data", product_theme_summary.shape)
-# product_theme_summary = product_theme_summary[product_theme_summary['theme'].isin(['Cleanliness', 'Rooms', 'Location', 'Staff & Service', 'Food', 'Building & Facilities'])]
+    select_top_theme_prod = product_theme_summary.groupby(['productcode', 'theme'], as_index=False).agg({'opinion_count': 'max'})
+    select_top_theme_prod['prod_theme_rank'] = select_top_theme_prod.groupby('productcode')['opinion_count'].rank(
+        method='first', ascending=False
+    ).astype(int)
 
-dataset_name = valohai.parameters("datasetname").value
-model_name = valohai.parameters("modelname").value
+    select_top_theme_prod_summary = select_top_theme_prod[
+        select_top_theme_prod['prod_theme_rank'] <= count_themes_used_for_product_summary
+    ]
 
-# a product could have more than 10 themes
-# select top n themes based on the unique opinion count
-select_top_theme_prod = product_theme_summary.groupby(['productcode', 'theme'], as_index=False).agg({'opinion_count' : 'max'})
-select_top_theme_prod['prod_theme_rank'] = select_top_theme_prod.groupby('productcode')['opinion_count'].rank(method='first', ascending=False).astype(int)
+    product_theme_summary_subset = pd.merge(
+        product_theme_summary,
+        select_top_theme_prod_summary[['productcode', 'theme']],
+        on=['productcode', 'theme'],
+        how='inner'
+    )
 
-# select top 10 theme to create the AI summary for a product
-select_top_theme_prod_summary = select_top_theme_prod[select_top_theme_prod['prod_theme_rank']<=config["count_themes_used_for_product_summary"]]
+    product_theme_summary_subset.sort_values(by='opinion_count', ascending=False, inplace=True)
 
-print(product_theme_summary.shape)
-product_theme_summary_subset = pd.merge(product_theme_summary, select_top_theme_prod_summary[['productcode', 'theme']], on = ['productcode', 'theme'], how = 'inner')
-print(product_theme_summary_subset.shape)
+    theme_list_prod_level = product_theme_summary_subset.groupby("productcode", as_index=False).agg({"theme": list})
 
-# this score will be used to decide the ordering of theme summaries when they are passed to the LLM for creating product level summary
-product_theme_summary_subset.sort_values(by = 'opinion_count', ascending = False, inplace = True)
+    with open(f'prompts/{dataset_name}/product_summary/{dataset_name}_product_summary_system_prompt_from_paper.txt', 'r', encoding='utf-8') as f:
+        system_prompt = f.read()
+    with open(f'prompts/{dataset_name}/product_summary/{dataset_name}_product_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
+        user_prompt = f.read()
 
-# Group by product_code and aggregate themes into lists
-theme_list_prod_level = product_theme_summary_subset.groupby("productcode", as_index=False).agg({
-    "theme": list
-})
+    max_threads = 32 if provider == "togetherai" else 64
+    product_summary_df = summarize_product_summary_parallel(
+        product_theme_summary_subset,
+        system_prompt,
+        user_prompt,
+        model=model,
+        provider=provider,
+        max_threads=max_threads,
+    )
 
-# Read prompts
-# with open('prompts/space_dataset/product_summary/space_product_summary_system_prompt.txt', 'r', encoding='utf-8') as f:
-# with open('prompts/space_dataset/product_summary/space_product_summary_system_prompt_from_paper.txt', 'r', encoding='utf-8') as f:
-#     system_prompt = f.read()
-# with open('prompts/space_dataset/product_summary/space_product_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
-#     user_prompt = f.read()
+    product_summary_df['summary_word_count'] = product_summary_df['product_summary'].apply(
+        lambda x: len(x.split()) if pd.notna(x) and x is not None else 0
+    )
 
-with open(f'prompts/{dataset_name}/product_summary/{dataset_name}_product_summary_system_prompt_from_paper.txt', 'r', encoding='utf-8') as f:
-    system_prompt = f.read()
-with open(f'prompts/{dataset_name}/product_summary/{dataset_name}_product_summary_user_prompt.txt', 'r', encoding='utf-8') as f:
-    user_prompt = f.read()
+    product_summary_df = pd.merge(product_summary_df, theme_list_prod_level, on='productcode', how='inner')
 
-product_summary_df = summarize_product_summary_parallel(product_theme_summary_subset, system_prompt, user_prompt)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    product_summary_df.to_csv(output_dir / 'product_summary.csv', index=False)
+    product_summary_df.to_parquet(output_dir / f'product_summary_{model_name_safe}_{dataset_name}.parquet', index=False)
 
-print(f"Shape of product summary dataframe: {product_summary_df.shape}")
-print(f"Count of unique products: {product_summary_df['productcode'].unique().shape[0]}")
 
-# Add word count column for product_summary
-product_summary_df['summary_word_count'] = product_summary_df['product_summary'].apply(
-    lambda x: len(x.split()) if pd.notna(x) and x is not None else 0
-)
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Product-level summary generation (local runner, no Valohai).")
+    ap.add_argument("--theme-summary-path", required=True, help="Path to product_theme_summary_*.parquet")
+    ap.add_argument("--datasetname", choices=["peersum", "space"], required=True)
+    ap.add_argument("--provider", choices=["openai", "togetherai"], required=True)
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--output-dir", required=True)
+    ap.add_argument("--count-themes-used-for-product-summary", type=int, default=6)
+    args = ap.parse_args()
 
-product_summary_df = pd.merge(product_summary_df, theme_list_prod_level, on = 'productcode', how = 'inner')
-print(f"Shape of product summary dataframe after merging: {product_summary_df.shape}")
+    product_theme_summary = pd.read_parquet(args.theme_summary_path)
+    print("Shape of input data", product_theme_summary.shape)
 
-# saving to valohai
-product_summary_df_save_path_csv = valohai.outputs().path('product_summary.csv')
-product_summary_df.to_csv(product_summary_df_save_path_csv, index=False)
-create_alias(product_summary_df_save_path_csv, 'product_summary_csv_current')
-
-product_summary_df_save_path_parquet = valohai.outputs().path(f'product_summary_{model_name}_{dataset_name}.parquet')
-product_summary_df.to_parquet(product_summary_df_save_path_parquet, index=False)
-create_alias(product_summary_df_save_path_parquet, f'product_summary_{model_name}_{dataset_name}_current')
+    _run_product_level_summary(
+        product_theme_summary=product_theme_summary,
+        dataset_name=args.datasetname,
+        provider=args.provider,
+        model=args.model,
+        output_dir=Path(args.output_dir),
+        count_themes_used_for_product_summary=args.count_themes_used_for_product_summary,
+    )

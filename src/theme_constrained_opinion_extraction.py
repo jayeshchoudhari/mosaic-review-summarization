@@ -1,35 +1,19 @@
 import time
-import valohai
 import pandas as pd
 import json
 import os
-from openai import OpenAI  # Switch to synchronous OpenAI
 import logging
+import argparse
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from utils import create_alias
-from utils.auth import init_secrets
-from utils import get_config
-from utils.project_utils import calculate_openai_cost, llm_model_call_with_schema
-
-# Initialize secrets
-init_secrets()
+from utils.project_utils import llm_model_call_with_schema
 
 logging.info(f">>> Execution is running with the following environment variables: {list(os.environ.keys())}")
 
-config = get_config()
-max_cost = config["max_daily_cost"]
-
-# Threading settings for step 1 (review processing only)
-# Reduce workers for TogetherAI to avoid rate limits and server overload
-if config['system_prompt_provider'] == 'togetherai':
-    MAX_WORKERS = 100  # Conservative for TogetherAI to prevent rate limiting
-else:
-    model = config['system_prompt_model_list'][0]
-    if model == "gpt-4o-2024-05-13":
-        MAX_WORKERS = 5  # Conservative for GPT-4o to avoid 503 error
-    else:
-        MAX_WORKERS = 400  # OpenAI can handle higher concurrency
+# Local defaults (overridden in __main__)
+MAX_WORKERS = 100
+NUM_ITERATIONS = 3  # hardcoded for this pipeline for now
 
 # Setup logger
 logging.basicConfig(
@@ -46,6 +30,18 @@ logger = logging.getLogger(__name__)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("openai._base_client").setLevel(logging.WARNING)
 logging.getLogger("urllib3.connectionpool").setLevel(logging.WARNING)
+
+def _safe_tag(s: str) -> str:
+    """Make a provider/model string safe for filenames."""
+    return "".join(ch if ch.isalnum() else "_" for ch in s).strip("_")
+
+def _choose_max_workers(provider: str, model: str) -> int:
+    """Conservative defaults to reduce provider overload / 503s."""
+    if provider == "togetherai":
+        return 50
+    if model == "gpt-4o-2024-05-13":
+        return 5
+    return 200
 
 # Utility functions
 def extract_non_null_categories(review_dict):
@@ -237,7 +233,18 @@ def process_review_multiple_iterations_parallel(
 
     return all_outputs, review_categories_all_iter, total_tokens_for_review_initial_runs, successful_iterations
 
-def process_single_review_step1(reviewid, reqd_df_subset, system_prompt_list, user_prompt, system_prompt_model_list, shuffle, use_first_model_only, dataset_name):
+def process_single_review_step1(
+    reviewid,
+    reqd_df_subset,
+    system_prompt_list,
+    user_prompt,
+    system_prompt_model_list,
+    shuffle,
+    use_first_model_only,
+    dataset_name,
+    provider: str,
+    num_iterations: int,
+):
     """
     Process a single review through Step 1: Theme extraction with multiple iterations.
     
@@ -279,13 +286,12 @@ def process_single_review_step1(reviewid, reqd_df_subset, system_prompt_list, us
         productcode = review_row['productcode'].values[0] if 'productcode' in review_row.columns else None
         data_type = review_row['data_type'].values[0] if 'data_type' in review_row.columns else None
         
-        # Dynamic iteration count based on review length
+        # Fixed iteration count (hardcoded to 3 for now)
         word_count = len(review_text.split()) if review_text else 0
-        dynamic_iterations = config["num_iterations_word_count_less_than_30"] if word_count <= 30 else config["num_iterations_word_count_greater_than_30"]
-        logger.info(f"Review {reviewid}: {word_count} words, using {dynamic_iterations} iterations")
+        dynamic_iterations = num_iterations
+        logger.info(f"Review {reviewid}: {word_count} words, using {dynamic_iterations} iterations (fixed)")
         
         # Process review iterations (already synchronous)
-        provider = config['system_prompt_provider']
         raw_model_output_all_iter, review_categories_all_iter, initial_run_tokens, successful_iterations = process_review_multiple_iterations_parallel(
             review_text, dynamic_iterations, system_prompt_list, user_prompt,
             model_list=system_prompt_model_list, provider=provider, dataset_name=dataset_name, shuffle=shuffle, use_first_model_only=use_first_model_only
@@ -324,6 +330,8 @@ def run_step1_pipeline(
     shuffle,
     use_first_model_only,
     dataset_name,
+    provider: str,
+    num_iterations: int,
 ):
     """
     Execute the complete Step 1 pipeline: process all reviews through theme extraction in parallel.
@@ -380,8 +388,16 @@ def run_step1_pipeline(
         for reviewid in review_ids:
             future = executor.submit(
                 process_single_review_step1,
-                reviewid, reqd_df_subset, system_prompt_list, user_prompt,
-                system_prompt_model_list, shuffle, use_first_model_only, dataset_name
+                reviewid,
+                reqd_df_subset,
+                system_prompt_list,
+                user_prompt,
+                system_prompt_model_list,
+                shuffle,
+                use_first_model_only,
+                dataset_name,
+                provider,
+                num_iterations,
             )
             futures[future] = reviewid
         
@@ -471,20 +487,36 @@ def run_step1_pipeline(
 
 # Main execution
 if __name__ == "__main__":
+    ap = argparse.ArgumentParser(
+        description="Step 1 (theme constrained opinion extraction) local runner (no Valohai)."
+    )
+    ap.add_argument("--data-all-reviews-path", required=True, help="Path to all-reviews parquet")
+    ap.add_argument("--datasetname", choices=["peersum", "space"], required=True)
+    ap.add_argument("--provider", choices=["openai", "togetherai"], required=True)
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--output-dir", required=True)
+    args = ap.parse_args()
+
+    # Configure globals
+    MAX_WORKERS = _choose_max_workers(args.provider, args.model)
+
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
     # Load data
-    reviews_data = pd.read_parquet(valohai.inputs("data_all_reviews").path())
+    reviews_data = pd.read_parquet(args.data_all_reviews_path)
     reviews_data = reviews_data.rename(columns = {'reviewid' : 'userreviewid'})
     print("Shape of input data before filtering", reviews_data.shape)
     reviews_data = reviews_data[reviews_data['data_type'] == 'test']
     print("Shape of input data after filtering", reviews_data.shape)
-    # reviews_data = reviews_data.sample(n=20, random_state=42)
+    reviews_data = reviews_data.sample(n=20, random_state=42)
     # reviews_data = reviews_data[reviews_data['productcode'].isin(['100585', '100597'])]
-    # print("Shape of input data after filtering", reviews_data.shape)
+    print("Shape of input data after filtering", reviews_data.shape)
 
-    dataset_name = valohai.parameters("datasetname").value
+    dataset_name = args.datasetname
     print(f"Dataset name: {dataset_name}")
-    model_name = valohai.parameters("modelname").value
-    print(f"Model name: {model_name}")
+    model_name = args.model
+    print(f"Model name: {model_name} (provider={args.provider})")
     
     if dataset_name == 'peersum_annotated':
         with open('prompts/peersum/final_theme_extraction/peersum_final_theme_extraction_system_prompt_v1.txt', 'r', encoding='utf-8') as f:
@@ -506,19 +538,7 @@ if __name__ == "__main__":
             user_prompt = f.read()
         
 
-    # Calculate cost
-    total_cost = calculate_openai_cost(
-        system_prompt_v1, 
-        user_prompt, 
-        output_tokens=200, 
-        input_tokens=60,
-        model_name=config["model_name"], 
-        cost_per_1m_input_tokens=config["cost_per_1m_input_tokens"],
-        cost_per_1m_output_tokens=config["cost_per_1m_output_tokens"],
-        number_of_api_calls=len(reviews_data) * 3
-    )
-    print(f"The estimated total cost of using the OpenAI model is: ${total_cost:.2f}")
-    assert total_cost <= max_cost, f"({total_cost}) is greater than {max_cost}"
+    # NOTE: cost estimation was Valohai-centric; skip in local mode for now.
 
     # Process reviews
     list_review_ids = reviews_data['userreviewid'].unique().tolist()
@@ -531,10 +551,12 @@ if __name__ == "__main__":
         reqd_df_subset=reviews_data,
         system_prompt_list=system_prompt_list,
         user_prompt=user_prompt,
-        system_prompt_model_list=config["system_prompt_model_list"],
+        system_prompt_model_list=[args.model] * NUM_ITERATIONS,
         shuffle=True,
         use_first_model_only=True,
         dataset_name=dataset_name,
+        provider=args.provider,
+        num_iterations=NUM_ITERATIONS,
     )
 
     # Convert successful reviews to DataFrame and save
@@ -547,25 +569,21 @@ if __name__ == "__main__":
         # Save step 1 results (input for step 2)
         # Add model name to filename for differentiation (use first model from list)
         # Extract model name after provider prefix (e.g., "meta-llama/Model-Name" -> "Model_Name")
-        full_model_name = config['system_prompt_model_list'][0]
-        model_name_only = full_model_name.split('/')[-1] if '/' in full_model_name else full_model_name
-        model_name_safe = model_name_only.replace('-', '_')
-        step1_save_path = valohai.outputs().path(f'extract_final_themes_output_{model_name}_{dataset_name}.parquet')
+        model_name_safe = _safe_tag(model_name)
+        step1_save_path = output_dir / f'extract_final_themes_output_{model_name_safe}_{dataset_name}.parquet'
         step1_df.to_parquet(step1_save_path, index=False)
-        create_alias(step1_save_path, f'extract_final_themes_output_{model_name}_{dataset_name}_current')
     else:
         print("No successful reviews to save!")
 
     # Save failed reviews for analysis and potential retry
     if failed_reviews:
         failed_df = pd.DataFrame(failed_reviews)
-        failed_save_path = valohai.outputs().path('step1_failed_reviews.csv')
+        failed_save_path = output_dir / 'step1_failed_reviews.csv'
         failed_df.to_csv(failed_save_path, index=False)
-        create_alias(failed_save_path, 'step1_failed_reviews_current')
         print(f"Saved {len(failed_reviews)} failed reviews to: {failed_save_path}")
         
         # Also save just the review IDs for easy retry
-        failed_ids_path = valohai.outputs().path('step1_failed_review_ids.txt')
+        failed_ids_path = output_dir / 'step1_failed_review_ids.txt'
         with open(failed_ids_path, 'w') as f:
             for review in failed_reviews:
                 f.write(f"{review['reviewid']}\n")
@@ -574,9 +592,8 @@ if __name__ == "__main__":
     # Save token summary for step 1
     token_summary_data = [{"call_type": "step 1", **overall_step_1_summary}]
     token_summary_df = pd.DataFrame(token_summary_data)
-    token_summary_save_path = valohai.outputs().path('step1_token_summary.csv')
+    token_summary_save_path = output_dir / 'step1_token_summary.csv'
     token_summary_df.to_csv(token_summary_save_path, index=False)
-    create_alias(token_summary_save_path, 'step1_token_summary_current')
 
     print(f"Step 1 complete! Processed {len(successful_reviews)} reviews successfully, {len(failed_reviews)} failed.")
     if successful_reviews:

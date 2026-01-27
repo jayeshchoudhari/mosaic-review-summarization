@@ -1,21 +1,17 @@
-import valohai
-from openai import OpenAI
-from utils import create_alias
-from utils.push.vh_utils import get_config
 import os
 import json
 import pandas as pd
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
 import tiktoken
+import argparse
+from pathlib import Path
+import random
 
-config = get_config()
-openai_api_key = os.environ.get("OPENAI_API_KEY")
-client = OpenAI(api_key=openai_api_key)
-max_cost = config["max_daily_cost"]
-
-dataset_name = valohai.parameters("datasetname").value
-print(f"Dataset name: {dataset_name}")
+DEFAULT_MODEL_NAME = "gpt-4o-mini-2024-07-18"
+DEFAULT_COST_PER_1M_INPUT_TOKENS = 0.15
+DEFAULT_COST_PER_1M_OUTPUT_TOKENS = 0.6
+DEFAULT_MAX_DAILY_COST = 60.0
 
 # Define the tokenizer based on the OpenAI model you are using
 def count_tokens(text, model_name):
@@ -71,7 +67,7 @@ def calculate_openai_cost(
 
     return total_cost
 
-def openai_model(user_prompt, system_prompt, openai_model_name):
+def _llm_json_object(user_prompt: str, system_prompt: str, model: str, provider: str):
     """
     Calls OpenAI API to perform aspect-based sentiment analysis (ABSA) on a given review text.
 
@@ -85,19 +81,34 @@ def openai_model(user_prompt, system_prompt, openai_model_name):
         str or dict: The structured JSON response from OpenAI, or an error message if an exception occurs.
     """
     try:
-        response = client.chat.completions.create(
-            model=openai_model_name,
-            response_format={"type": "json_object"},
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=0.0,
-            presence_penalty=0.0,
-            frequency_penalty=0.0,
-            logprobs=False,
-        )
-        return response.choices[0].message.content.strip()
+        if provider == "togetherai":
+            from together import Together
+            client = Together(api_key=os.environ.get("TOGETHER_API_KEY"))
+            response = client.chat.completions.create(
+                model=model,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.0,
+            )
+            return response.choices[0].message.content.strip()
+        else:
+            from openai import OpenAI
+            client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
+            response = client.chat.completions.create(
+                model=model,
+                response_format={"type": "json_object"},
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.0,
+                presence_penalty=0.0,
+                frequency_penalty=0.0,
+                logprobs=False,
+            )
+            return response.choices[0].message.content.strip()
     except Exception as e:
         return {"error": str(e)}
 
@@ -152,10 +163,10 @@ def extract_from_llm_output(llm_output):
     return pd.DataFrame(rows)
 
 # Function to process one row
-def process_row(row, user_prompt_template, system_prompt, openai_model_name):
+def process_row(row, user_prompt_template, system_prompt, model: str, provider: str):
     try:
         user_prompt_formatted = user_prompt_template.format(input=row['reviewtext'])
-        llm_output = openai_model(user_prompt_formatted, system_prompt, openai_model_name)
+        llm_output = _llm_json_object(user_prompt_formatted, system_prompt, model=model, provider=provider)
         df_flat = extract_from_llm_output(llm_output)
         
         if df_flat.empty:
@@ -191,10 +202,10 @@ def process_row(row, user_prompt_template, system_prompt, openai_model_name):
         }])
 
 # Multithreaded processing
-def process_reviews_multithreaded(df, user_prompt_template, system_prompt, openai_model_name, max_workers=5):
+def process_reviews_multithreaded(df, user_prompt_template, system_prompt, model: str, provider: str, max_workers=5):
     results = []
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        future_to_index = {executor.submit(process_row, row, user_prompt_template, system_prompt, openai_model_name): idx 
+        future_to_index = {executor.submit(process_row, row, user_prompt_template, system_prompt, model, provider): idx 
                            for idx, row in df.iterrows()}
         for future in as_completed(future_to_index):
             res_df = future.result()
@@ -202,52 +213,91 @@ def process_reviews_multithreaded(df, user_prompt_template, system_prompt, opena
     
     return pd.concat(results, ignore_index=True)
 
-# read the parquet data
-vi_reviews_data = pd.read_parquet(valohai.inputs("input_data").path())
-print("Size of training Data {}".format(vi_reviews_data.shape))
-vi_reviews_data = vi_reviews_data.sample(n=100, random_state=42)
+def run_step(
+    input_data_path: str,
+    output_dir: str,
+    dataset_name: str,
+    provider: str,
+    model: str,
+    sample_n: int | None = 100,
+    sample_seed: int = 42,
+    max_workers: int = 64,
+    max_cost_usd: float = DEFAULT_MAX_DAILY_COST,
+    cost_per_1m_input_tokens: float = DEFAULT_COST_PER_1M_INPUT_TOKENS,
+    cost_per_1m_output_tokens: float = DEFAULT_COST_PER_1M_OUTPUT_TOKENS,
+) -> Path:
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
 
-# Read prompts
-with open(f'prompts/{dataset_name}/initial_theme_extraction/{dataset_name}_initial_theme_extraction_system_prompt.txt', 'r', encoding='utf-8') as f:
-    initial_theme_extraction_system_prompt = f.read()
-with open(f'prompts/{dataset_name}/initial_theme_extraction/{dataset_name}_initial_theme_extraction_user_prompt.txt', 'r', encoding='utf-8') as f:
-    initial_theme_extraction_user_prompt = f.read()
+    vi_reviews_data = pd.read_parquet(input_data_path)
+    print("Size of input data {}".format(vi_reviews_data.shape))
+    if sample_n is not None:
+        vi_reviews_data = vi_reviews_data.sample(n=min(sample_n, len(vi_reviews_data)), random_state=sample_seed)
 
-# calculate openAI cost before processing the data
-total_cost = calculate_openai_cost(
-    initial_theme_extraction_system_prompt,
-    initial_theme_extraction_user_prompt,
-    output_tokens=200,  # avg output tokens count
-    input_tokens=60,  # avg review token count is ~52
-    model_name=config["model_name"],
-    cost_per_1m_input_tokens=config["cost_per_1m_input_tokens"],
-    cost_per_1m_output_tokens=config["cost_per_1m_output_tokens"],
-    number_of_api_calls=len(vi_reviews_data),
-)
-print(f"The total cost of using the OpenAI model is: ${total_cost:.2f}")
+    # Read prompts
+    with open(f'prompts/{dataset_name}/initial_theme_extraction/{dataset_name}_initial_theme_extraction_system_prompt.txt', 'r', encoding='utf-8') as f:
+        system_prompt = f.read()
+    with open(f'prompts/{dataset_name}/initial_theme_extraction/{dataset_name}_initial_theme_extraction_user_prompt.txt', 'r', encoding='utf-8') as f:
+        user_prompt = f.read()
 
-# anamoly check
-assert (
-    total_cost <= max_cost
-), f"({total_cost}) is greater than {max_cost}"
+    # Optional cost estimate (OpenAI only)
+    if provider == "openai":
+        total_cost = calculate_openai_cost(
+            system_prompt,
+            user_prompt,
+            output_tokens=200,
+            input_tokens=60,
+            model_name=model,
+            cost_per_1m_input_tokens=cost_per_1m_input_tokens,
+            cost_per_1m_output_tokens=cost_per_1m_output_tokens,
+            number_of_api_calls=len(vi_reviews_data),
+        )
+        print(f"Estimated OpenAI cost: ${total_cost:.2f}")
+        if total_cost > max_cost_usd:
+            raise ValueError(f"Estimated cost {total_cost:.2f} exceeds max_cost_usd={max_cost_usd:.2f}")
+        (out_dir / "cost_estimate.json").write_text(
+            json.dumps({"estimated_cost_usd": total_cost}, indent=2),
+            encoding="utf-8",
+        )
 
-# Log the total_cost using Valohai's logger
-with valohai.logger() as logger:
-    logger.log("total_cost", total_cost)
+    start = time.time()
+    output_df = process_reviews_multithreaded(
+        vi_reviews_data,
+        user_prompt,
+        system_prompt,
+        model=model,
+        provider=provider,
+        max_workers=max_workers,
+    )
+    end = time.time()
+    print("total time taken for LLM output: ", end - start)
 
-start = time.time()
-# Example usage
-output_df = process_reviews_multithreaded(
-    vi_reviews_data,
-    initial_theme_extraction_user_prompt,
-    initial_theme_extraction_system_prompt,
-    config["model_name"],
-    max_workers=200
-)
-end = time.time()
-print("total time taken for the OpenAI model output: ", end - start)
+    out_path = out_dir / f"{dataset_name}_initial_theme_extraction_output.parquet"
+    output_df.to_parquet(out_path, index=False)
+    return out_path
 
-# saving training and inference data post data processing
-llm_prompt_output_path = valohai.outputs().path(f"{dataset_name}_initial_theme_extraction_output.parquet")
-output_df.to_parquet(llm_prompt_output_path)
-create_alias(llm_prompt_output_path, f"{dataset_name}_initial_theme_extraction_output_current")
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Initial theme extraction (local runner, no Valohai).")
+    ap.add_argument("--input-data-path", required=True)
+    ap.add_argument("--output-dir", required=True)
+    ap.add_argument("--datasetname", choices=["peersum", "space"], required=True)
+    ap.add_argument("--provider", choices=["openai", "togetherai"], required=True)
+    ap.add_argument("--model", default=DEFAULT_MODEL_NAME)
+    ap.add_argument("--sample-n", type=int, default=100, help="Sample N rows for quick runs; set 0 to disable sampling.")
+    ap.add_argument("--sample-seed", type=int, default=42)
+    ap.add_argument("--max-workers", type=int, default=64)
+    ap.add_argument("--max-cost-usd", type=float, default=DEFAULT_MAX_DAILY_COST)
+    args = ap.parse_args()
+
+    run_step(
+        input_data_path=args.input_data_path,
+        output_dir=args.output_dir,
+        dataset_name=args.datasetname,
+        provider=args.provider,
+        model=args.model,
+        sample_n=None if args.sample_n == 0 else args.sample_n,
+        sample_seed=args.sample_seed,
+        max_workers=args.max_workers,
+        max_cost_usd=args.max_cost_usd,
+    )

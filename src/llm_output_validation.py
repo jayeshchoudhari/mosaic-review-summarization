@@ -1,34 +1,15 @@
 import time
-import valohai
 import pandas as pd
 import json
 import os
-from openai import OpenAI  # Switch to synchronous OpenAI
 import logging
+import argparse
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from utils import create_alias
-from utils.auth import init_secrets
-from utils import get_config
-from utils.project_utils import calculate_openai_cost, llm_model_call_with_schema
+from utils.project_utils import llm_model_call_with_schema
 
-# Initialize secrets
-init_secrets()
-
-logging.info(f">>> Execution is running with the following environment variables: {list(os.environ.keys())}")
-
-config = get_config()
-
-# Threading settings for step 2 (validation only)
-# Reduce workers for TogetherAI to avoid rate limits and server overload
-if config['validate_prompt_provider'] == 'togetherai':
-    MAX_WORKERS = 50  # Conservative for TogetherAI to prevent rate limiting
-else:
-    model = config['validate_prompt_model'][0]
-    if model == "gpt-4o-2024-05-13":
-        MAX_WORKERS = 1  # Conservative for GPT-4o to avoid 503 error
-    else:
-        MAX_WORKERS = 200  # OpenAI can handle higher concurrency
+MAX_WORKERS = 50  # overridden in __main__
 
 # Setup logger
 logging.basicConfig(
@@ -45,6 +26,16 @@ logger = logging.getLogger(__name__)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("openai._base_client").setLevel(logging.WARNING)
 logging.getLogger("urllib3.connectionpool").setLevel(logging.WARNING)
+
+def _safe_tag(s: str) -> str:
+    return "".join(ch if ch.isalnum() else "_" for ch in s).strip("_")
+
+def _choose_max_workers(provider: str, model: str) -> int:
+    if provider == "togetherai":
+        return 20
+    if model == "gpt-4o-2024-05-13":
+        return 1
+    return 80
 
 # Utility functions
 def reconstruct_model_output_post_validation(validated_items):
@@ -243,7 +234,7 @@ def process_single_validation_task(validation_item, category_definition_dict, va
         logger.error(f"ERROR Validation: Review {reviewid}, Category '{review_cat}' failed with exception after all retry attempts: {e}")
         return None
 
-def process_single_review_validation(review_data, category_definition_dict, validate_user_prompt, validate_system_prompt, validate_prompt_model):
+def process_single_review_validation(review_data, category_definition_dict, validate_user_prompt, validate_system_prompt, validate_prompt_model, provider: str):
     """
     Process validation for a single review with internal parallelization for categories.
     
@@ -305,7 +296,6 @@ def process_single_review_validation(review_data, category_definition_dict, vali
         if len(validation_tasks) > 0:
             with ThreadPoolExecutor(max_workers=min(len(validation_tasks), 20)) as executor:  # Limit per-review parallelism
                 futures = {}
-                provider = config['validate_prompt_provider']
                 for validation_item in validation_tasks:
                     future = executor.submit(
                         process_single_validation_task,
@@ -401,6 +391,7 @@ def run_step2_pipeline(
     validate_user_prompt,
     validate_system_prompt,
     validate_prompt_model,
+    provider: str,
 ):
     """
     Run step 2: Process all reviews with parallelization at review level and category level.
@@ -446,7 +437,7 @@ def run_step2_pipeline(
             future = executor.submit(
                 process_single_review_validation,
                 review_data.to_dict(), category_definition_dict, validate_user_prompt,
-                validate_system_prompt, validate_prompt_model
+                validate_system_prompt, validate_prompt_model, provider
             )
             futures[future] = review_data['reviewid']
         
@@ -513,14 +504,26 @@ if __name__ == "__main__":
         - Review-level parallelization (MAX_WORKERS reviews simultaneously)
         - Category-level parallelization (up to 20 categories per review simultaneously)
     """
+    ap = argparse.ArgumentParser(description="Step 2 (LLM output validation) local runner (no Valohai).")
+    ap.add_argument("--step1-output-path", required=True)
+    ap.add_argument("--datasetname", choices=["peersum", "space"], required=True)
+    ap.add_argument("--provider", choices=["openai", "togetherai"], required=True)
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--output-dir", required=True)
+    args = ap.parse_args()
+
+    MAX_WORKERS = _choose_max_workers(args.provider, args.model)
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
     # Load step 1 output data
-    step1_data = pd.read_parquet(valohai.inputs("validationinput").path())
+    step1_data = pd.read_parquet(args.step1_output_path)
     print(f"Loaded step 1 data with {len(step1_data)} reviews")
     # step1_data = step1_data.sample(n=20, random_state=42)
     # print("Shape of input data after filtering", step1_data.shape)
 
-    dataset_name = valohai.parameters("datasetname").value
-    model_name = valohai.parameters("modelname").value
+    dataset_name = args.datasetname
+    model_name = args.model
 
     # Read validation prompts and category definitions
     if dataset_name == 'peersum_annotated':
@@ -545,7 +548,8 @@ if __name__ == "__main__":
         category_definition_dict=category_definition_dict,
         validate_user_prompt=validate_user_prompt_v1,
         validate_system_prompt=validate_system_prompt_with_icl_v2,
-        validate_prompt_model=config["validate_prompt_model"],
+        validate_prompt_model=args.model,
+        provider=args.provider,
     )
 
     # Convert to DataFrame and save final results
@@ -554,19 +558,15 @@ if __name__ == "__main__":
     # Save final results
     # Add model name to filename for differentiation
     # Extract model name after provider prefix (e.g., "meta-llama/Model-Name" -> "Model_Name")
-    full_model_name = config['validate_prompt_model']
-    model_name_only = full_model_name.split('/')[-1] if '/' in full_model_name else full_model_name
-    model_name_safe = model_name_only.replace('-', '_')
-    final_save_path = valohai.outputs().path(f'validation_output_{model_name}_{dataset_name}.parquet')
+    model_name_safe = _safe_tag(model_name)
+    final_save_path = output_dir / f'validation_output_{model_name_safe}_{dataset_name}.parquet'
     final_df.to_parquet(final_save_path, index=False)
-    create_alias(final_save_path, f'validation_output_{model_name}_{dataset_name}_current')
 
     # Save token summary for step 2
     token_summary_data = [{"call_type": "step 2", **overall_step_2_summary}]
     token_summary_df = pd.DataFrame(token_summary_data)
-    token_summary_save_path = valohai.outputs().path('step2_token_summary.csv')
+    token_summary_save_path = output_dir / 'step2_token_summary.csv'
     token_summary_df.to_csv(token_summary_save_path, index=False)
-    create_alias(token_summary_save_path, 'step2_token_summary_current')
 
     print(f"Step 2 complete! Final output saved to: {final_save_path}")
     print(f"Processed {len(final_results)} reviews with validations.")

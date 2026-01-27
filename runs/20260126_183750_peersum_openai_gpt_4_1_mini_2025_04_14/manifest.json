@@ -1,0 +1,13 @@
+{
+  "dataset": "peersum",
+  "provider": "openai",
+  "model": "gpt-4.1-mini-2025-04-14",
+  "resolved_inputs": {
+    "data_all_reviews": "/Users/pkumarsingh/endtoend_review_pipeline/vh-vh-rev-sum-experiment/datasets/peersum_all_reviews_per_product.parquet"
+  },
+  "outputs": {
+    "step1_extract_final_themes_output": "/Users/pkumarsingh/endtoend_review_pipeline/vh-vh-rev-sum-experiment/runs/20260126_183750_peersum_openai_gpt_4_1_mini_2025_04_14/step1_theme_constrained_opinion_extraction/extract_final_themes_output_gpt_4_1_mini_2025_04_14_peersum.parquet",
+    "step2_validation_output": "/Users/pkumarsingh/endtoend_review_pipeline/vh-vh-rev-sum-experiment/runs/20260126_183750_peersum_openai_gpt_4_1_mini_2025_04_14/step2_llm_output_validation/validation_output_gpt_4_1_mini_2025_04_14_peersum.parquet",
+    "step3_absa_output": "/Users/pkumarsingh/endtoend_review_pipeline/vh-vh-rev-sum-experiment/runs/20260126_183750_peersum_openai_gpt_4_1_mini_2025_04_14/step3_process_llm_output_post_validation/absa_output_gpt_4_1_mini_2025_04_14_peersum.parquet"
+  }
+}

@@ -1,10 +1,8 @@
 from sentence_transformers import SentenceTransformer, util
 import torch
 import pandas as pd
-import valohai
-
-input_data = pd.read_parquet(valohai.inputs("inital_theme_extraction_output").path())
-print(f"Loaded step 1 data with {len(input_data)} reviews")
+import argparse
+from pathlib import Path
 
 # frequency based filtering and semantic deduplication of themes is done here
 def get_merged_themes(df, theme_col='theme', min_count=50, similarity_threshold=0.6, model_name='all-MiniLM-L6-v2'):
@@ -97,16 +95,52 @@ def get_theme_counts(df, theme_col='theme', merged_themes=None):
     
     return pd.DataFrame(rows).sort_values(by='updated_count', ascending=False).reset_index(drop=True)
 
-merged_themes = get_merged_themes(
-    input_data,
-    theme_col='theme',
-    min_count=100,
-    similarity_threshold=0.6
-)
+def run_step(
+    initial_theme_output_path: str,
+    output_dir: str,
+    min_count: int = 100,
+    similarity_threshold: float = 0.6,
+    embedding_model: str = "all-MiniLM-L6-v2",
+) -> Path:
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
 
-df_theme_counts = get_theme_counts(input_data, merged_themes=merged_themes)
-df_theme_counts.sort_values(['updated_count'], ascending = False).head(100)
-# df theme count output is sent for HITL validation
+    input_data = pd.read_parquet(initial_theme_output_path)
+    print(f"Loaded step 1 data with {len(input_data)} rows")
 
-df_theme_counts_save_path = valohai.outputs().path('theme_counts.csv')
-df_theme_counts.to_csv(df_theme_counts_save_path, index=False)
+    merged_themes = get_merged_themes(
+        input_data,
+        theme_col='theme',
+        min_count=min_count,
+        similarity_threshold=similarity_threshold,
+        model_name=embedding_model,
+    )
+
+    df_theme_counts = get_theme_counts(input_data, merged_themes=merged_themes)
+    out_csv = output_path / "theme_counts.csv"
+    df_theme_counts.to_csv(out_csv, index=False)
+
+    # Also save merged theme mapping for inspection/debugging
+    (output_path / "merged_themes.json").write_text(
+        pd.Series(merged_themes).to_json(force_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return out_csv
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Theme refinement and consolidation (local runner, no Valohai).")
+    ap.add_argument("--initial-theme-output-path", required=True, help="Parquet from initial theme extraction.")
+    ap.add_argument("--output-dir", required=True)
+    ap.add_argument("--min-count", type=int, default=100)
+    ap.add_argument("--similarity-threshold", type=float, default=0.6)
+    ap.add_argument("--embedding-model", default="all-MiniLM-L6-v2")
+    args = ap.parse_args()
+
+    run_step(
+        initial_theme_output_path=args.initial_theme_output_path,
+        output_dir=args.output_dir,
+        min_count=args.min_count,
+        similarity_threshold=args.similarity_threshold,
+        embedding_model=args.embedding_model,
+    )

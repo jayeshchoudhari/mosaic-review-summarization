@@ -1,0 +1,13 @@
+{
+  "peersum": {
+    "data_all_reviews": "datasets/peersum_all_reviews_per_product.parquet",
+    "test_df_all_reviews": "datasets/peersum_test_df_all_reviews_per_product.parquet",
+    "golden_summary": "datasets/peersum_test_df_golden_summary.parquet"
+  },
+  "space": {
+    "data_all_reviews": "datasets/space_all_reviews_per_product.parquet",
+    "test_df_all_reviews": "datasets/space_test_df_all_reviews_per_product.parquet",
+    "golden_summary": "datasets/space_test_df_golden_summary.parquet"
+  }
+}
+

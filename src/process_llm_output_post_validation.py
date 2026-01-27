@@ -1,14 +1,9 @@
 import os
 import logging
-import valohai
 import pandas as pd
 import json
-from utils.auth import init_secrets
-from utils import create_alias
-from utils.push.vh_utils import get_config
-
-# Initialize secrets
-init_secrets()
+import argparse
+from pathlib import Path
 
 logging.basicConfig(
     level=logging.INFO,
@@ -20,7 +15,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-logger.info(f">>> Execution is running with the following environment variables: {list(os.environ.keys())}")
+def _safe_tag(s: str) -> str:
+    return "".join(ch if ch.isalnum() else "_" for ch in s).strip("_")
 
 def extract_theme_data_from_consolidated_output(consolidated_output_str):
     """
@@ -62,14 +58,14 @@ def extract_theme_data_from_consolidated_output(consolidated_output_str):
     
     return extracted_data
 
-def process_step2_data():
+def process_step2_data(step2_output_path: str):
     """
     Process step2 output data to extract theme, aspect, opinion, and sentiment columns.
     """
     logger.info("Starting data processing step...")
     
     # Load step2 output data
-    step2_data = pd.read_parquet(valohai.inputs("process_llm_input").path())
+    step2_data = pd.read_parquet(step2_output_path)
     logger.info(f"Loaded step2 data with shape: {step2_data.shape}")
     logger.info(f"Columns in step2 data: {list(step2_data.columns)}")
     
@@ -150,29 +146,29 @@ def process_step2_data():
 
 if __name__ == "__main__":
     try:
-        # Load config
-        config = get_config()
+        ap = argparse.ArgumentParser(
+            description="Step 3 (process post-validation output) local runner (no Valohai)."
+        )
+        ap.add_argument("--step2-output-path", required=True)
+        ap.add_argument("--datasetname", choices=["peersum", "space"], required=True)
+        ap.add_argument("--model", required=True)
+        ap.add_argument("--output-dir", required=True)
+        args = ap.parse_args()
 
-        dataset_name = valohai.parameters("datasetname").value
-        model_name = valohai.parameters("modelname").value
+        dataset_name = args.datasetname
+        model_name = args.model
+        output_dir = Path(args.output_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
         
         # Process the data
-        processed_data = process_step2_data()
+        processed_data = process_step2_data(args.step2_output_path)
         
         if len(processed_data) > 0:
             # Save processed data
-            # Add model name to filename for differentiation (use extraction model from step 1)
-            # Extract model name after provider prefix (e.g., "meta-llama/Model-Name" -> "Model_Name")
-            full_model_name = config['system_prompt_model_list'][0]
-            model_name_only = full_model_name.split('/')[-1] if '/' in full_model_name else full_model_name
-            model_name_safe = model_name_only.replace('-', '_')
-            output_path = valohai.outputs().path(f'absa_output_{model_name}_{dataset_name}.parquet')
+            model_name_safe = _safe_tag(model_name)
+            output_path = output_dir / f'absa_output_{model_name_safe}_{dataset_name}.parquet'
             processed_data.to_parquet(output_path, index=False)
             logger.info(f"Processed data saved to: {output_path}")
-            
-            # Create alias for downstream steps
-            create_alias(output_path, f'absa_output_{model_name}_{dataset_name}_current')
-            logger.info(f"Created alias: absa_output_{model_name}_{dataset_name}_current")
             
             logger.info(f"Processing complete! Extracted {len(processed_data)} theme entries from step2 data.")
         else:

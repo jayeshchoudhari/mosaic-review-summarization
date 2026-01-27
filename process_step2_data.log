@@ -1,0 +1,101 @@
+[2026-01-26 23:51:55,714] INFO: >>> Execution is running with the following environment variables: ['MallocNanoZone', 'USER', 'COMMAND_MODE', '__CFBundleIdentifier', 'PATH', 'LOGNAME', 'SSH_AUTH_SOCK', 'HOME', 'SHELL', 'TMPDIR', '__CF_USER_TEXT_ENCODING', 'XPC_SERVICE_NAME', 'XPC_FLAGS', 'ORIGINAL_XDG_CURRENT_DESKTOP', 'CURSOR_TRACE_ID', 'SHLVL', 'PWD', 'OLDPWD', 'HOMEBREW_PREFIX', 'HOMEBREW_CELLAR', 'HOMEBREW_REPOSITORY', 'INFOPATH', 'CONDA_EXE', '_CE_M', '_CE_CONDA', 'CONDA_PYTHON_EXE', 'CONDA_SHLVL', 'CONDA_PREFIX', 'CONDA_DEFAULT_ENV', 'CONDA_PROMPT_MODIFIER', 'TERM_PROGRAM', 'TERM_PROGRAM_VERSION', 'LANG', 'COLORTERM', 'GIT_ASKPASS', 'VSCODE_GIT_ASKPASS_NODE', 'VSCODE_GIT_ASKPASS_EXTRA_ARGS', 'VSCODE_GIT_ASKPASS_MAIN', 'VSCODE_GIT_IPC_HANDLE', 'VSCODE_GIT_IPC_AUTH_TOKEN', 'PYDEVD_DISABLE_FILE_VALIDATION', 'VSCODE_DEBUGPY_ADAPTER_ENDPOINTS', 'BUNDLED_DEBUGPY_PATH', 'VSCODE_NONCE', 'TERM', 'PS1', 'VIRTUAL_ENV', 'VIRTUAL_ENV_PROMPT', 'OPENAI_API_KEY', 'TOGETHER_API_KEY', '_']
+[2026-01-26 23:51:55,714] INFO: Starting data processing step...
+[2026-01-26 23:51:55,749] INFO: Loaded step2 data with shape: (20, 14)
+[2026-01-26 23:51:55,749] INFO: Columns in step2 data: ['reviewid', 'productcode', 'data_type', 'review_text', 'review_categories_all_iter', 'raw_model_output_all_iter', 'consolidated_model_output', 'accepted_categories', 'rejected_categories', 'model_reasoning', 'consolidated_model_output_updated', 'step_2_tokens', 'total_categories_count', 'failed_openai_categories']
+[2026-01-26 23:51:55,751] INFO: Extracted data shape: (30, 9)
+[2026-01-26 23:51:55,751] INFO: Columns in processed data: ['productcode', 'data_type', 'reviewid', 'review_text', 'consolidated_model_output_updated', 'theme', 'aspect', 'opinion', 'sentiment']
+[2026-01-26 23:51:55,751] INFO: Sample of extracted data:
+[2026-01-26 23:51:55,751] INFO:              productcode data_type  ...                                  opinion sentiment
+0   iclr_2021_vcopnwZ7bC      test  ...                                                   
+1  iclr_2022_0xiJLKH-ufZ      test  ...                                                   
+2   iclr_2020_SkgvvCVtDS      test  ...        We will clarify this in the paper  positive
+3   nips_2022_8rZYMpFUgK      test  ...  I support the acceptance of this paper.  positive
+4   iclr_2022_Q76Y7wkiji      test  ...                                                   
+
+[5 rows x 9 columns]
+[2026-01-26 23:51:55,762] INFO: Theme distribution (top 10):
+[2026-01-26 23:51:55,762] INFO: theme
+Clarity        8
+               6
+Soundness      6
+Advancement    6
+Novelty        3
+Other          1
+Name: count, dtype: int64
+[2026-01-26 23:51:55,763] INFO: Sentiment distribution:
+[2026-01-26 23:51:55,763] INFO: sentiment
+positive    17
+negative     7
+             6
+Name: count, dtype: int64
+[2026-01-26 23:51:55,765] INFO: Processed data saved to: /Users/pkumarsingh/endtoend_review_pipeline/vh-vh-rev-sum-experiment/runs/20260126_235127_peersum_openai_gpt_4o_mini/step3_process_llm_output_post_validation/absa_output_gpt_4o_mini_peersum.parquet
+[2026-01-26 23:51:55,765] INFO: Processing complete! Extracted 30 theme entries from step2 data.
+[2026-01-27 09:21:47,776] INFO: Starting data processing step...
+[2026-01-27 09:21:47,803] INFO: Loaded step2 data with shape: (20, 14)
+[2026-01-27 09:21:47,803] INFO: Columns in step2 data: ['reviewid', 'productcode', 'data_type', 'review_text', 'review_categories_all_iter', 'raw_model_output_all_iter', 'consolidated_model_output', 'accepted_categories', 'rejected_categories', 'model_reasoning', 'consolidated_model_output_updated', 'step_2_tokens', 'total_categories_count', 'failed_openai_categories']
+[2026-01-27 09:21:47,804] INFO: Extracted data shape: (33, 9)
+[2026-01-27 09:21:47,804] INFO: Columns in processed data: ['productcode', 'data_type', 'reviewid', 'review_text', 'consolidated_model_output_updated', 'theme', 'aspect', 'opinion', 'sentiment']
+[2026-01-27 09:21:47,804] INFO: Sample of extracted data:
+[2026-01-27 09:21:47,804] INFO:   productcode data_type  ...                                            opinion sentiment
+0         p23      test  ...              Acknowledged; thank you reviewer Rzng   neutral
+1         p63      test  ...  These results suggest that meta-learning is an...  positive
+2         p73      test  ...  an algorithm table would be helpful to underst...  positive
+3         p59      test  ...                                                             
+4         p33      test  ...   most concerns are about presentation and clarity   neutral
+
+[5 rows x 9 columns]
+[2026-01-27 09:21:47,813] INFO: Theme distribution (top 10):
+[2026-01-27 09:21:47,813] INFO: theme
+Clarity        9
+Advancement    8
+Novelty        5
+Soundness      5
+               3
+Other          2
+Compliance     1
+Name: count, dtype: int64
+[2026-01-27 09:21:47,813] INFO: Sentiment distribution:
+[2026-01-27 09:21:47,813] INFO: sentiment
+positive    19
+negative     8
+neutral      3
+             3
+Name: count, dtype: int64
+[2026-01-27 09:21:47,815] INFO: Processed data saved to: /Users/pkumarsingh/endtoend_review_pipeline/vh-vh-rev-sum-experiment/runs/20260127_092129_peersum_openai_gpt_4o_mini/step3_process_llm_output_post_validation/absa_output_gpt_4o_mini_peersum.parquet
+[2026-01-27 09:21:47,815] INFO: Processing complete! Extracted 33 theme entries from step2 data.
+[2026-01-27 09:50:45,470] INFO: Starting data processing step...
+[2026-01-27 09:50:45,499] INFO: Loaded step2 data with shape: (20, 14)
+[2026-01-27 09:50:45,499] INFO: Columns in step2 data: ['reviewid', 'productcode', 'data_type', 'review_text', 'review_categories_all_iter', 'raw_model_output_all_iter', 'consolidated_model_output', 'accepted_categories', 'rejected_categories', 'model_reasoning', 'consolidated_model_output_updated', 'step_2_tokens', 'total_categories_count', 'failed_openai_categories']
+[2026-01-27 09:50:45,501] INFO: Extracted data shape: (106, 9)
+[2026-01-27 09:50:45,501] INFO: Columns in processed data: ['productcode', 'data_type', 'reviewid', 'review_text', 'consolidated_model_output_updated', 'theme', 'aspect', 'opinion', 'sentiment']
+[2026-01-27 09:50:45,501] INFO: Sample of extracted data:
+[2026-01-27 09:50:45,501] INFO:   productcode data_type  ...                                            opinion sentiment
+0         P15      test  ...  The hotel staff were VERY helpful during our e...  positive
+1         P15      test  ...  The hotel is in the center of many Rome attrac...  positive
+2         P25      test  ...                      the way the hotel is laid out  positive
+3         P25      test  ...                          the landscaping is lovely  positive
+4         P17      test  ...                         the breakfast was fabulous  positive
+
+[5 rows x 9 columns]
+[2026-01-27 09:50:45,509] INFO: Theme distribution (top 10):
+[2026-01-27 09:50:45,509] INFO: theme
+Staff & Service          22
+Location                 18
+Rooms                    17
+Building & Facilities    14
+Bathroom                  8
+Food                      7
+Cleanliness               7
+Quietness                 5
+Value for Money           5
+Transportation            2
+Name: count, dtype: int64
+[2026-01-27 09:50:45,509] INFO: Sentiment distribution:
+[2026-01-27 09:50:45,509] INFO: sentiment
+positive    96
+negative     6
+neutral      3
+             1
+Name: count, dtype: int64
+[2026-01-27 09:50:45,511] INFO: Processed data saved to: /Users/pkumarsingh/endtoend_review_pipeline/vh-vh-rev-sum-experiment/runs/20260127_095012_space_openai_gpt_4o_mini/step3_process_llm_output_post_validation/absa_output_gpt_4o_mini_space.parquet
+[2026-01-27 09:50:45,511] INFO: Processing complete! Extracted 106 theme entries from step2 data.

@@ -1,205 +1,208 @@
-import valohai
-import pandas as pd
-import logging
+import argparse
 import csv
-from utils import create_alias
-from evaluators import calculate_rouge_f1, calculate_alignscore, calculate_theme_coverage, calculate_geval, calculate_theme_coverage_from_paper
-import nltk
-nltk.download('punkt_tab')
-from utils.push.vh_utils import get_config
+import logging
+from pathlib import Path
 
+import pandas as pd
 
-logging.basicConfig(
-    level=logging.INFO,
-    format='[%(asctime)s] %(levelname)s: %(message)s',
-    handlers=[
-        logging.FileHandler("product_summary_evaluation.log"),
-        logging.StreamHandler()
-    ]
+from evaluators import (
+    calculate_alignscore,
+    calculate_geval,
+    calculate_rouge_f1,
+    calculate_theme_coverage_from_paper,
 )
 
-# Load configuration
-config = get_config()
 
-dataset_name = valohai.parameters("datasetname").value
-model_name = valohai.parameters("modelname").value
+def _safe_tag(s: str) -> str:
+    return "".join(ch if ch.isalnum() else "_" for ch in s).strip("_")
 
-logging.info("Loading product summary data...")
-product_summary_df = pd.read_parquet(valohai.inputs("product_summary").path())
-# product_summary_df = product_summary_df[product_summary_df['productcode']=='100585']
-logging.info(f"Loaded {len(product_summary_df)} product summaries")
 
-logging.info("Loading golden summary data...")
-golden_summary_df = pd.read_parquet(valohai.inputs("golden_summary").path())
-# golden_summary_df = golden_summary_df[golden_summary_df['productcode']=='100585']
-logging.info(f"Loaded {len(golden_summary_df)} golden summaries")
-if dataset_name == 'space':
-    golden_summary_df = golden_summary_df[['productcode', 'gold_summaries_general']]
-    golden_summary_df = golden_summary_df.rename(columns = {'gold_summaries_general' : 'golden_summary'})
+def run_step(
+    dataset_name: str,
+    model_name: str,
+    product_summary_path: str,
+    golden_summary_path: str,
+    output_dir: str,
+    data_all_reviews_path: str | None = None,
+    alignscore_checkpoint_path: str | None = None,
+    theme_coverage_eval_model: str = "gpt-4o-mini-2024-07-18",
+    geval_model: str = "gpt-4o-mini-2024-07-18",
+    run_alignscore: bool = True,
+    run_theme_coverage: bool = True,
+    run_geval: bool = True,
+) -> Path:
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    model_tag = _safe_tag(model_name)
 
-######################################################
-# Calculate ROUGE-F1 scores
-######################################################
-logging.info("\n" + "="*60)
-logging.info("Starting ROUGE-F1 Evaluation")
-logging.info("="*60)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="[%(asctime)s] %(levelname)s: %(message)s",
+        handlers=[logging.StreamHandler()],
+    )
 
-rouge_results_df = calculate_rouge_f1(product_summary_df, golden_summary_df, dataset_name)
+    product_summary_df = pd.read_parquet(product_summary_path)
+    golden_summary_df = pd.read_parquet(golden_summary_path)
 
-# Save detailed per-product ROUGE scores
-rouge_detailed_path = valohai.outputs().path(f'rouge_scores_by_product_{model_name}_{dataset_name}.csv')
-rouge_results_df.to_csv(rouge_detailed_path, index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
-create_alias(rouge_detailed_path, f'rouge_scores_by_product_{model_name}_{dataset_name}_current')
-logging.info(f"Saved detailed ROUGE scores to: {rouge_detailed_path}")
+    # Normalize golden summary column naming
+    if dataset_name == "space":
+        golden_summary_df = golden_summary_df[["productcode", "gold_summaries_general"]].rename(
+            columns={"gold_summaries_general": "golden_summary"}
+        )
 
-# Aggregate by data_type (dev/test) and calculate mean for each metric
-rouge_summary_df = rouge_results_df.groupby('data_type', as_index=False).agg({
-    'rouge1_f1': 'mean',
-    'rouge2_f1': 'mean',
-    'rougel_f1': 'mean'
-})
+    # ----------------
+    # ROUGE
+    # ----------------
+    logging.info("Running ROUGE-F1 evaluation...")
+    rouge_results_df = calculate_rouge_f1(product_summary_df, golden_summary_df, dataset_name)
+    rouge_results_df.to_csv(
+        out_dir / f"rouge_scores_by_product_{model_tag}_{dataset_name}.csv",
+        index=False,
+        quoting=csv.QUOTE_ALL,
+        escapechar="\\",
+    )
 
-# Calculate final ROUGE-F1 as average of the three metric means per data_type
-rouge_summary_df['mean_rouge_f1'] = (
-    rouge_summary_df['rouge1_f1'] + 
-    rouge_summary_df['rouge2_f1'] + 
-    rouge_summary_df['rougel_f1']
-) / 3.0
+    rouge_summary_df = rouge_results_df.groupby("data_type", as_index=False).agg(
+        rouge1_f1=("rouge1_f1", "mean"),
+        rouge2_f1=("rouge2_f1", "mean"),
+        rougel_f1=("rougel_f1", "mean"),
+    )
+    rouge_summary_df["mean_rouge_f1"] = (
+        rouge_summary_df["rouge1_f1"] + rouge_summary_df["rouge2_f1"] + rouge_summary_df["rougel_f1"]
+    ) / 3.0
+    rouge_summary_df["product_count"] = rouge_results_df.groupby("data_type").size().values
+    rouge_summary_df.to_csv(out_dir / f"rouge_summary_by_data_type_{model_tag}_{dataset_name}.csv", index=False)
 
-# Add product count per data_type
-product_counts = rouge_results_df.groupby('data_type').size().reset_index(name='product_count')
-rouge_summary_df = pd.merge(rouge_summary_df, product_counts, on='data_type')
+    final_summary_df = rouge_summary_df.copy()
 
-# Save aggregated summary (2 rows: dev and test)
-rouge_summary_path = valohai.outputs().path(f'rouge_summary_by_data_type_{model_name}_{dataset_name}.csv')
-rouge_summary_df.to_csv(rouge_summary_path, index=False)
-create_alias(rouge_summary_path, f'rouge_summary_by_data_type_{model_name}_{dataset_name}_current')
-logging.info(f"Saved ROUGE summary by data_type to: {rouge_summary_path}")
+    # ----------------
+    # AlignScore (optional)
+    # ----------------
+    if run_alignscore:
+        if not data_all_reviews_path or not alignscore_checkpoint_path:
+            raise ValueError("AlignScore requires --data-all-reviews-path and --alignscore-checkpoint-path")
 
-######################################################
-# AlignScore Evaluation
-######################################################
-# Calculate AlignScore-R and AlignScore-M
-# logging.info("\n" + "="*60)
-# logging.info("Starting AlignScore Evaluation")
-# logging.info("="*60)
+        all_reviews_df = pd.read_parquet(data_all_reviews_path)
+        all_reviews_df = (
+            all_reviews_df.groupby("productcode", as_index=False)
+            .agg({"reviewtext": lambda x: " ".join(x)})
+            .rename(columns={"reviewtext": "all_source_reviews"})
+        )
 
-# # this is needed for fetching all source reviews at product level for alignscore-R evaluation
-all_reviews_df = pd.read_parquet(valohai.inputs("data_all_reviews").path())
+        logging.info("Running AlignScore evaluation...")
+        alignscore_results_df = calculate_alignscore(
+            product_summary_df,
+            golden_summary_df,
+            all_reviews_df,
+            alignscore_checkpoint_path,
+            dataset_name,
+        )
+        alignscore_results_df.to_csv(
+            out_dir / f"alignscore_scores_by_product_{model_tag}_{dataset_name}.csv",
+            index=False,
+            quoting=csv.QUOTE_ALL,
+            escapechar="\\",
+        )
 
-# # Directly groupby productcode and concatenate all sentences from all reviews
-all_reviews_df = (
-    all_reviews_df
-    .groupby('productcode', as_index=False)
-    .agg({'reviewtext': lambda x: " ".join(x)})
-    .rename(columns={'reviewtext': 'all_source_reviews'})
-)
+        alignscore_summary_df = alignscore_results_df.groupby("data_type", as_index=False).agg(
+            mean_alignscore_r=("alignscore_r", "mean"),
+            mean_alignscore_m=("alignscore_m", "mean"),
+        )
+        final_summary_df = pd.merge(final_summary_df, alignscore_summary_df, on="data_type", how="inner")
 
-checkpoint_path = valohai.inputs("model").path()
-alignscore_results_df = calculate_alignscore(product_summary_df, golden_summary_df, all_reviews_df, checkpoint_path, dataset_name)
+    # ----------------
+    # Theme coverage (paper method) (optional)
+    # ----------------
+    if run_theme_coverage:
+        logging.info("Running theme coverage (paper method) evaluation...")
+        cfg = {"datasetname": dataset_name, "theme_coverage_eval_model": theme_coverage_eval_model}
+        theme_cov_df, theme_cov_reason_df = calculate_theme_coverage_from_paper(product_summary_df, cfg)
 
-# Save detailed per-product AlignScore scores
-alignscore_detailed_path = valohai.outputs().path(f'alignscore_scores_by_product_{model_name}_{dataset_name}.csv')
-alignscore_results_df.to_csv(alignscore_detailed_path, index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
-create_alias(alignscore_detailed_path, f'alignscore_scores_by_product_{model_name}_{dataset_name}_current')
-logging.info(f"Saved detailed AlignScore scores to: {alignscore_detailed_path}")
+        theme_cov_df.to_csv(
+            out_dir / f"theme_coverage_scores_by_product_{model_tag}_{dataset_name}.csv",
+            index=False,
+            quoting=csv.QUOTE_ALL,
+            escapechar="\\",
+        )
+        theme_cov_reason_df.to_csv(
+            out_dir / "theme_coverage_reasoning.csv",
+            index=False,
+            quoting=csv.QUOTE_ALL,
+            escapechar="\\",
+        )
 
-# Aggregate by data_type and merge with rouge_summary_df
-alignscore_summary_df = alignscore_results_df.groupby('data_type', as_index=False).agg({
-    'alignscore_r': 'mean',
-    'alignscore_m': 'mean'
-}).rename(columns={'alignscore_r': 'mean_alignscore_r', 'alignscore_m': 'mean_alignscore_m'})
+        theme_cov_summary_df = theme_cov_df.groupby("data_type", as_index=False).agg(
+            mean_theme_coverage_f1=("theme_coverage_f1", "mean"),
+            mean_theme_coverage_precision=("theme_coverage_precision", "mean"),
+            mean_theme_coverage_recall=("theme_coverage_recall", "mean"),
+        )
+        final_summary_df = pd.merge(final_summary_df, theme_cov_summary_df, on="data_type", how="inner")
 
-# Merge with ROUGE summary
-final_summary_df = pd.merge(rouge_summary_df, alignscore_summary_df, on='data_type', how='inner')
+    # ----------------
+    # G-Eval (optional; requires OpenAI key)
+    # ----------------
+    if run_geval:
+        if not data_all_reviews_path:
+            raise ValueError("G-Eval requires --data-all-reviews-path")
 
-# Save combined summary (2 rows: dev and test with all metrics)
-final_summary_path = valohai.outputs().path(f'evaluation_summary_by_data_type_{model_name}_{dataset_name}.csv')
-final_summary_df.to_csv(final_summary_path, index=False)
-create_alias(final_summary_path, f'evaluation_summary_by_data_type_{model_name}_{dataset_name}_current')
-logging.info(f"Saved combined evaluation summary to: {final_summary_path}")
+        all_reviews_df = pd.read_parquet(data_all_reviews_path)
+        all_reviews_df = (
+            all_reviews_df.groupby("productcode", as_index=False)
+            .agg({"reviewtext": lambda x: " ".join(x)})
+            .rename(columns={"reviewtext": "all_source_reviews"})
+        )
 
-######################################################
-# Theme Coverage Evaluation using LLM as a Judge
-######################################################
-logging.info("\n" + "="*60)
-logging.info("Starting Theme Coverage Evaluation")
-logging.info("="*60)
+        logging.info("Running G-Eval evaluation...")
+        geval_cfg = {"geval_model": geval_model}
+        geval_results_df = calculate_geval(product_summary_df, all_reviews_df, geval_cfg, dataset_name)
+        geval_results_df.to_csv(
+            out_dir / f"geval_scores_by_product_{model_tag}_{dataset_name}.csv",
+            index=False,
+            quoting=csv.QUOTE_ALL,
+            escapechar="\\",
+        )
 
-# Choose evaluation method based on config
-# if config['top_6_theme_as_per_space_dataset']:
-#     logging.info("Using paper-based theme identification method")
-#     # Add dataset_name to config for evaluator
-#     config_with_dataset = {**config, 'datasetname': dataset_name}
-#     theme_coverage_results_df, theme_coverage_reasoning_df = calculate_theme_coverage_from_paper(product_summary_df, config_with_dataset)
-# else:
-#     logging.info("Using LLM-as-judge method (single LLM call)")
-#     theme_coverage_results_df, theme_coverage_reasoning_df = calculate_theme_coverage(product_summary_df, config)
+        geval_summary_df = geval_results_df.groupby("data_type", as_index=False).agg(
+            mean_geval_score=("geval_score", "mean")
+        )
+        final_summary_df = pd.merge(final_summary_df, geval_summary_df, on="data_type", how="inner")
 
-logging.info("Using paper-based theme identification method")
-# Add dataset_name to config for evaluator
-config_with_dataset = {**config, 'datasetname': dataset_name}
-theme_coverage_results_df, theme_coverage_reasoning_df = calculate_theme_coverage_from_paper(product_summary_df, config_with_dataset)
+    out_path = out_dir / f"evaluation_summary_by_data_type_{model_tag}_{dataset_name}.csv"
+    final_summary_df.to_csv(out_path, index=False)
+    return out_path
 
-# Save detailed per-product Theme Coverage scores
-theme_coverage_detailed_path = valohai.outputs().path(f'theme_coverage_scores_by_product_{model_name}_{dataset_name}.csv')
-theme_coverage_results_df.to_csv(theme_coverage_detailed_path, index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
-create_alias(theme_coverage_detailed_path, f'theme_coverage_scores_by_product_{model_name}_{dataset_name}_current')
-logging.info(f"Saved detailed Theme Coverage scores to: {theme_coverage_detailed_path}")
 
-# Save Theme Coverage reasoning/output
-theme_coverage_reasoning_path = valohai.outputs().path('theme_coverage_reasoning.csv')
-theme_coverage_reasoning_df.to_csv(theme_coverage_reasoning_path, index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
-logging.info(f"Saved Theme Coverage reasoning to: {theme_coverage_reasoning_path}")
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Product summary evaluation (local runner, no Valohai).")
+    ap.add_argument("--datasetname", choices=["peersum", "space"], required=True)
+    ap.add_argument("--modelname", required=True)
+    ap.add_argument("--product-summary-path", required=True)
+    ap.add_argument("--golden-summary-path", required=True)
+    ap.add_argument("--output-dir", required=True)
 
-# Aggregate by data_type
-theme_coverage_summary_df = theme_coverage_results_df.groupby('data_type', as_index=False).agg({
-    'theme_coverage_f1': 'mean',
-    'theme_coverage_precision': 'mean',
-    'theme_coverage_recall': 'mean'
-}).rename(columns={
-    'theme_coverage_f1': 'mean_theme_coverage_f1',
-    'theme_coverage_precision': 'mean_theme_coverage_precision',
-    'theme_coverage_recall': 'mean_theme_coverage_recall'
-})
+    ap.add_argument("--data-all-reviews-path", default=None)
+    ap.add_argument("--alignscore-checkpoint-path", default=None)
 
-# Merge with existing summary (ROUGE + AlignScore)
-final_summary_df = pd.merge(final_summary_df, theme_coverage_summary_df, on='data_type', how='inner')
-# final_summary_df = pd.merge(rouge_summary_df, theme_coverage_summary_df, on='data_type', how='inner')
+    ap.add_argument("--theme-coverage-eval-model", default="gpt-4o-mini-2024-07-18")
+    ap.add_argument("--geval-model", default="gpt-4o-mini-2024-07-18")
 
-# Save updated combined summary (2 rows: dev and test with all metrics)
-final_summary_path = valohai.outputs().path(f'evaluation_summary_by_data_type_{model_name}_{dataset_name}.csv')
-final_summary_df.to_csv(final_summary_path, index=False)
-create_alias(final_summary_path, f'evaluation_summary_by_data_type_{model_name}_{dataset_name}_current')
-logging.info(f"Saved combined evaluation summary to: {final_summary_path}")
+    ap.add_argument("--skip-alignscore", action="store_true")
+    ap.add_argument("--skip-theme-coverage", action="store_true")
+    ap.add_argument("--skip-geval", action="store_true")
+    args = ap.parse_args()
 
-######################################################
-# G-Eval Evaluation
-######################################################
-logging.info("\n" + "="*60)
-logging.info("Starting G-Eval Evaluation")
-logging.info("="*60)
-
-geval_results_df = calculate_geval(product_summary_df, all_reviews_df, config, dataset_name)
-
-# Save detailed per-product G-Eval scores
-geval_detailed_path = valohai.outputs().path(f'geval_scores_by_product_{model_name}_{dataset_name}.csv')
-geval_results_df.to_csv(geval_detailed_path, index=False, quoting=csv.QUOTE_ALL, escapechar='\\')
-create_alias(geval_detailed_path, f'geval_scores_by_product_{model_name}_{dataset_name}_current')
-logging.info(f"Saved detailed G-Eval scores to: {geval_detailed_path}")
-
-# Aggregate by data_type
-geval_summary_df = geval_results_df.groupby('data_type', as_index=False).agg({
-    'geval_score': 'mean'
-}).rename(columns={
-    'geval_score': 'mean_geval_score'
-})
-
-# Merge with existing summary (ROUGE + AlignScore + Theme Coverage)
-final_summary_df = pd.merge(final_summary_df, geval_summary_df, on='data_type', how='inner')
-
-# Save updated combined summary (2 rows: dev and test with all metrics)
-final_summary_path = valohai.outputs().path(f'evaluation_summary_by_data_type_{model_name}_{dataset_name}.csv')
-final_summary_df.to_csv(final_summary_path, index=False)
-create_alias(final_summary_path, f'evaluation_summary_by_data_type_{model_name}_{dataset_name}_current')
-logging.info(f"Saved combined evaluation summary to: {final_summary_path}")
+    out = run_step(
+        dataset_name=args.datasetname,
+        model_name=args.modelname,
+        product_summary_path=args.product_summary_path,
+        golden_summary_path=args.golden_summary_path,
+        output_dir=args.output_dir,
+        data_all_reviews_path=args.data_all_reviews_path,
+        alignscore_checkpoint_path=args.alignscore_checkpoint_path,
+        theme_coverage_eval_model=args.theme_coverage_eval_model,
+        geval_model=args.geval_model,
+        run_alignscore=(not args.skip_alignscore),
+        run_theme_coverage=(not args.skip_theme_coverage),
+        run_geval=(not args.skip_geval),
+    )
+    print(f"✅ Wrote evaluation summary: {out}")
