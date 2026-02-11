@@ -1,236 +1,174 @@
-### Local (non-Valohai) usage
+# MOSAIC: Modular Opinion Summarization using Aspect Identification and Clustering
 
-#### 1) Python env
+We introduce MOSAIC, a scalable and modular framework designed for industrial opinion summarization that decomposes the task into interpretable components: theme discovery, structured opinion extraction, and grounded generation. Crucially, our approach integrates opinion clustering to mitigate high redundancy in user reviews, significantly enhancing summary faithfulness and alignment compared to end-to-end baselines. By exposing intermediate outputs like interactive themes and traveler tips, the framework bridges the gap between offline technical benchmarks and real-world product impact.
 
-- **Python**: 3.10
-- Install dependencies (pick the relevant requirements file(s) for your pipeline):
+<p align="center">
+  <img src="image/review_summarisation_framework.png" alt="MOSAIC Framework Architecture" width="800"/>
+</p>
+
+## Code Walkthrough
+
+```
+├── src/                                    # Core pipeline modules
+│   ├── theme_constrained_opinion_extraction.py    # Extract opinions guided by themes
+│   ├── llm_output_validation.py                   # Validate LLM outputs
+│   ├── process_llm_output_post_validation.py      # Post-process validated outputs
+│   ├── opinion_clustering.py                      # Cluster redundant opinions
+│   ├── theme_level_summary.py                     # Generate theme summaries
+│   ├── product_level_summary.py                   # Generate product summaries
+│   ├── product_summary_evaluation.py              # Evaluate generated summaries
+│   ├── unconstrained_theme_generation.py          # Discover themes from reviews
+│   ├── theme_refinement_and_consolidation.py      # Refine discovered themes
+│   ├── evaluators/                                # Evaluation metrics
+│   │   ├── alignscore.py                          # AlignScore metric
+│   │   ├── rouge.py                               # ROUGE metric
+│   │   ├── geval.py                               # G-Eval metric
+│   │   └── theme_coverage_*.py                    # Theme coverage metrics
+│   └── utils/                                     # Utility functions
+├── run_extract_absa_output_all_reviews.py         # Main script: ABSA pipeline
+├── run_review_summary_pipeline.py                 # Main script: Summary generation
+├── run_theme_discovery_pipeline.py                # Main script: Theme discovery
+├── configs/                                       # Configuration files
+│   ├── config.yaml                                # Production config
+│   └── config_dev.yaml                            # Development config
+├── datasets/                                      # Dataset files (download separately)
+│   └── registry.json                              # Dataset path registry
+├── dataset_processing_codes/                      # Preprocessing scripts
+│   ├── peersum/                                   # PeerSum dataset processing
+│   └── space/                                     # SPACE dataset processing
+├── prompts/                                       # LLM prompts for each pipeline step
+├── requirements/                                  # Dependency files per module
+├── runs/                                          # Experiment outputs (auto-generated)
+├── evaluation_results/                            # Evaluation metrics (auto-generated)
+└── image/                                         # README assets
+```
+
+**Pipeline Flow:**
+1. **Theme Discovery** (optional): `run_theme_discovery_pipeline.py` → discovers themes from reviews
+2. **Opinion Extraction**: `run_extract_absa_output_all_reviews.py` → extracts structured opinions
+3. **Summary Generation**: `run_review_summary_pipeline.py` → clusters opinions and generates summaries
+4. **Evaluation**: `src/product_summary_evaluation.py` → evaluates against golden summaries
+
+## How to Reproduce Results
+
+This section provides a concise recipe to reproduce the results from our paper.
+
+### Prerequisites
+- Python 3.10
+- OpenAI API key (for GPT-4o-mini experiments)
+- ~10GB disk space for datasets and checkpoints
+
+### Step 1: Setup Environment
 
 ```bash
+# Create virtual environment
+python3.10 -m venv .venv
+source .venv/bin/activate
+
+# Install dependencies
 pip install -r requirements/theme_constrained_opinion_extraction_req.txt
+pip install -r requirements/opinion_clustering_req.txt
+pip install -r requirements/create_summary_req.txt
+
+# Download NLP assets
+python -c "import nltk; nltk.download('punkt'); nltk.download('stopwords')"
+python -m spacy download en_core_web_sm
+
+# Set API key
+export OPENAI_API_KEY="your-key-here"
 ```
 
-#### 2) Datasets
+### Step 2: Download Datasets
 
-This repo expects preprocessed parquet files under `datasets/` and uses `datasets/registry.json` to pick defaults based on `--dataset`.
+Download preprocessed datasets from [Google Drive/Zenodo link] and place them in `datasets/`:
+- `peersum_test_df_all_reviews_per_product.parquet`
+- `peersum_test_df_golden_summary.parquet`
+- `space_test_df_all_reviews_per_product.parquet`
+- `space_test_df_golden_summary.parquet`
 
-**Dataset processing scripts are available in `dataset_processing_codes/` for:**
-- PeerSum: `dataset_processing_codes/peersum/`
-- SPACE: `dataset_processing_codes/space/`
+Alternatively, process raw datasets using scripts in `dataset_processing_codes/`.
 
-**Data splits:**
-- For **Unconstrained Theme Generation** step: We use the full public datasets
-  - `datasets/peersum_all_reviews_per_product.parquet`
-  - `datasets/space_all_reviews_per_product.parquet`
-- For **all other steps**: We use the same test splits from this paper - https://arxiv.org/pdf/2501.17191
-  - `datasets/peersum_test_df_all_reviews_per_product.parquet`
-  - `datasets/peersum_test_df_golden_summary.parquet`
-  - `datasets/space_test_df_all_reviews_per_product.parquet`
-  - `datasets/space_test_df_golden_summary.parquet`
-
-#### 3) LLM credentials
-
-Set exactly one of:
-
-- OpenAI:
+### Step 3: Run Opinion Extraction Pipeline
 
 ```bash
-export OPENAI_API_KEY="..."
-```
-
-- TogetherAI:
-
-```bash
-export TOGETHER_API_KEY="..."
-```
-
-#### 4) Run pipelines
-
-##### 4a) Extract ABSA Output (Theme Extraction)
-
-Hardcoded to **3 iterations** per review for now.
-
-**Install dependencies:**
-```bash
-pip install -r requirements/theme_constrained_opinion_extraction_req.txt
-```
-
-**Run:**
-```bash
-# For evaluation (use test split with synthetic IDs like p1, p2, ...):
+# PeerSum dataset
 python run_extract_absa_output_all_reviews.py \
   --dataset peersum \
   --provider openai \
   --model gpt-4o-mini \
   --test-mode
 
-# For full dataset (theme discovery):
+# SPACE dataset
 python run_extract_absa_output_all_reviews.py \
-  --dataset peersum \
+  --dataset space \
   --provider openai \
-  --model gpt-4o-mini
+  --model gpt-4o-mini \
+  --test-mode
 ```
 
-**Important:** Use `--test-mode` when running for evaluation to ensure productcodes match the golden summary (e.g., `p1`, `p2` for PeerSum test split).
+**Output:** `runs/<timestamp>_<dataset>_openai_gpt_4o_mini/step3_process_llm_output_post_validation/*.parquet`
 
-Outputs are written to `runs/<timestamp>_<dataset>_<provider>_<model>/...` with a `manifest.json`.
+### Step 4: Run Summary Generation Pipeline
 
-##### 4b) Review Summary Pipeline
-
-Requires the output from the ABSA pipeline (step 4a).
-
-**Install dependencies:**
 ```bash
-pip install -r requirements/opinion_clustering_req.txt
-pip install -r requirements/create_summary_req.txt
-```
-
-**Download required NLP assets:**
-```bash
-# NLTK data (required by create_summary_req.txt)
-python -c "import nltk; nltk.download('punkt'); nltk.download('stopwords')"
-
-# spaCy model (required by opinion_clustering)
-python -m spacy download en_core_web_sm
-```
-
-**Run:**
-```bash
+# PeerSum summaries
 python run_review_summary_pipeline.py \
   --dataset peersum \
   --provider openai \
   --model gpt-4o-mini \
   --absa-output-path runs/<timestamp>_peersum_openai_gpt_4o_mini/step3_process_llm_output_post_validation/extract_final_themes_output_processed_peersum.parquet
+
+# SPACE summaries
+python run_review_summary_pipeline.py \
+  --dataset space \
+  --provider openai \
+  --model gpt-4o-mini \
+  --absa-output-path runs/<timestamp>_space_openai_gpt_4o_mini/step3_process_llm_output_post_validation/extract_final_themes_output_processed_space.parquet
 ```
 
-The pipeline runs 3 steps sequentially:
-1. Opinion clustering (groups similar opinions)
-2. Theme-level summary generation
-3. Product-level summary generation
+**Output:** `runs/<timestamp>_review_summary_<dataset>_openai_gpt_4o_mini/step3_product_level_summary/*.parquet`
 
-Outputs are written to `runs/<timestamp>_review_summary_<dataset>_<provider>_<model>/...`
+### Step 5: Evaluate Results
 
-**Note:** Product summary evaluation is a separate step (see 4c below) due to PyTorch version conflicts between opinion clustering and AlignScore.
+**⚠️ Important:** Create a separate environment for evaluation due to PyTorch version conflicts.
 
-##### 4c) Product Summary Evaluation
-
-Evaluates product summaries from the review summary pipeline (step 4b).
-
-**⚠️ Important: PyTorch Version Conflict**
-
-AlignScore requires `torch==1.12.1`, but opinion clustering requires `torch==2.1.2`. You **must use a separate virtual environment** for evaluation.
-
-**Setup separate environment for evaluation:**
 ```bash
-# Deactivate current environment
+# Setup evaluation environment
 deactivate
-
-# Create new environment for evaluation
 python3.10 -m venv .venv_eval
 source .venv_eval/bin/activate
-
-# Install evaluation requirements
 pip install -r requirements/product_summary_evaluation_req.txt
-
-# Download spaCy model (required for product summary evaluation step)
 python -m spacy download en_core_web_sm
-```
 
-**Download AlignScore checkpoint:**
-```bash
-# Download and place at: alignscore_large_checkpoint/AlignScore-large.ckpt
-# Source: https://huggingface.co/yzha/AlignScore/resolve/main/AlignScore-large.ckpt
-```
+# Download AlignScore checkpoint
+mkdir -p alignscore_large_checkpoint
+wget -O alignscore_large_checkpoint/AlignScore-large.ckpt \
+  https://huggingface.co/yzha/AlignScore/resolve/main/AlignScore-large.ckpt
 
-**Run:**
-```bash
-# Use the actual timestamp from your review summary pipeline run
+# Run evaluation
 python src/product_summary_evaluation.py \
   --datasetname peersum \
   --modelname gpt-4o-mini \
-  --product-summary-path runs/20260127_080404_review_summary_peersum_openai_gpt_4o_mini/step3_product_level_summary/product_summary_gpt_4o_mini_peersum.parquet \
+  --product-summary-path runs/<timestamp>_review_summary_peersum_openai_gpt_4o_mini/step3_product_level_summary/product_summary_gpt_4o_mini_peersum.parquet \
   --golden-summary-path datasets/peersum_test_df_golden_summary.parquet \
   --output-dir evaluation_results/ \
   --data-all-reviews-path datasets/peersum_test_df_all_reviews_per_product.parquet \
   --alignscore-checkpoint-path alignscore_large_checkpoint/AlignScore-large.ckpt
 ```
 
-**⚠️ Critical:** Make sure you ran the ABSA and review summary pipelines with `--test-mode` flag (step 4a), otherwise productcodes won't match!
+**Output:** Evaluation metrics saved to `evaluation_results/` (ROUGE, AlignScore, Theme Coverage, G-Eval).
 
-**Optional flags to skip specific evaluations:**
-- `--skip-alignscore` - Skip AlignScore evaluation
-- `--skip-theme-coverage` - Skip theme coverage evaluation  
-- `--skip-geval` - Skip G-Eval evaluation
+## Acknowledgement
 
-Evaluations include: ROUGE, AlignScore, Theme Coverage, and G-Eval.
+If you use this code or data in your research, please cite our paper:
 
-##### 4d) Additional Evaluation Metrics
+[Citation details will be added upon publication]
 
-**Install dependencies:**
-```bash
-pip install plotly
+```bibtex
+@inproceedings{mosaic2026,
+  title={MOSAIC: Modular Opinion Summarization using Aspect Identification and Clustering},
+  author={Author Names},
+  booktitle={Conference/Journal Name},
+  year={2026}
+}
 ```
-
-**Sentiment Score Distribution** (Space dataset only):
-Evaluates sentiment consistency between generated and golden theme summaries.
-
-```bash
-python src/calculate_sentiment_score.py \
-  --theme-summary-path runs/<timestamp>_review_summary_space_openai_gpt_4o_mini/step2_theme_level_summary/product_theme_summary_gpt_4o_mini_space.parquet \
-  --golden-summary-path datasets/space_test_df_golden_summary.parquet \
-  --output-dir evaluation_results/ \
-  --provider openai \
-  --model gpt-4o-mini \
-  --number-of-repeat-runs 5 \
-  --max-workers 5
-```
-
-Optional: Add `--show-plot` to display the sentiment distribution plot.
-
-**Theme Coverage Distribution** (Space dataset only):
-Evaluates what percentage of golden summary content is covered by generated themes.
-
-```bash
-python src/calculate_theme_coverage.py \
-  --product-summary-path runs/<timestamp>_review_summary_space_openai_gpt_4o_mini/step3_product_level_summary/product_summary_gpt_4o_mini_space.parquet \
-  --golden-summary-path datasets/space_test_df_golden_summary.parquet \
-  --output-dir evaluation_results/ \
-  --provider openai \
-  --model gpt-4o-mini
-```
-
-Optional: Add `--show-plot` to display the theme coverage distribution plot.
-
-**Note:** All pipeline outputs are stored in `runs/<timestamp>_*/`. Point evaluation scripts directly to these files. The `output/` folder contains legacy outputs and can be used for ad-hoc experiments.
-
-##### 4e) Theme Discovery Pipeline
-
-Discovers themes from reviews without predefined theme lists.
-
-**Install dependencies:**
-```bash
-pip install -r requirements/unconstrained_theme_generation_req.txt
-pip install -r requirements/theme_refinement_and_consolidation_req.txt
-```
-
-**Run:**
-```bash
-python run_theme_discovery_pipeline.py \
-  --dataset peersum \
-  --provider openai \
-  --model gpt-4o-mini
-```
-
-The pipeline runs 2 steps:
-1. Unconstrained theme generation
-2. Theme refinement and consolidation
-
-Outputs are written to `runs/<timestamp>_<dataset>_<provider>_<model>/...`
-
-#### 5) Optional: AlignScore checkpoint (for evaluation pipeline)
-
-If you plan to run the evaluation pipeline locally, download the AlignScore checkpoint and place it at:
-
-- `alignscore_large_checkpoint/AlignScore-large.ckpt`
-
-Source:
-`https://huggingface.co/yzha/AlignScore/resolve/main/AlignScore-large.ckpt`
