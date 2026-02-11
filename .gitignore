@@ -27,4 +27,4 @@ models/
 *.p
 *.mat
 *.pickle
-# *.parquet
+*.parquet
