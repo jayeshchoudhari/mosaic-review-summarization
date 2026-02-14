@@ -115,8 +115,8 @@ def build_flattened_reviews(df: pd.DataFrame) -> pd.DataFrame:
 # -----------------------------
 
 def main():
-    summaries = load_space_summaries("./public_datasets/space/space_summ.json")
-    splits = load_split_file("./public_datasets/space/space_summ_splits.txt")
+    summaries = load_space_summaries("./space_summ.json")
+    splits = load_split_file("./space_summ_splits.txt")
 
     summary_df = flatten_summaries(summaries)
     golden_df = collate_aspect_summaries(summary_df)

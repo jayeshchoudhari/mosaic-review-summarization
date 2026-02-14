@@ -93,7 +93,7 @@ def build_golden_summary_df(df_exploded: pd.DataFrame) -> pd.DataFrame:
 # -----------------------------
 
 def main():
-    file_path = "./public_datasets/space/space_test.jsonl"
+    file_path = "./space_test.jsonl"
 
     space_test_df = load_space_test_jsonl(file_path)
     space_test_all_reviews_df = explode_reviews(space_test_df)

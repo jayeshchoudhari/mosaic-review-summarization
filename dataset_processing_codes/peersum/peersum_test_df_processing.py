@@ -70,7 +70,7 @@ def collate_reviews_per_product(df: pd.DataFrame) -> pd.DataFrame:
 # -----------------------------
 
 def main():
-    file_path = "./public_datasets/peersum_lapata_paper/peermeta_test.jsonl"
+    file_path = "./peermeta_test.jsonl"
 
     peersum_test_df = load_peersum_test_jsonl(file_path)
     peersum_test_all_reviews_df = explode_reviews(peersum_test_df)
