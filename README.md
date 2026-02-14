@@ -31,7 +31,7 @@ We introduce MOSAIC, a scalable and modular framework designed for industrial op
 ├── configs/                                       # Configuration files
 │   ├── config.yaml                                # Production config
 │   └── config_dev.yaml                            # Development config
-├── datasets/                                      # Dataset files (download separately)
+├── datasets/                                      # Generated dataset files
 │   └── registry.json                              # Dataset path registry
 ├── dataset_processing_codes/                      # Preprocessing scripts
 │   ├── peersum/                                   # PeerSum dataset processing
@@ -51,7 +51,12 @@ We introduce MOSAIC, a scalable and modular framework designed for industrial op
 
 ## How to Reproduce Results
 
-This section provides a concise recipe to reproduce the results from our paper.
+This section provides a step-by-step guide to reproduce the results from our paper.
+
+**Quick Overview:**
+1. Setup environment and install dependencies
+2. Generate datasets from included raw data
+3. Run opinion extraction → summary generation → evaluation
 
 ### Prerequisites
 - Python 3.10
@@ -70,6 +75,9 @@ pip install -r requirements/theme_constrained_opinion_extraction_req.txt
 pip install -r requirements/opinion_clustering_req.txt
 pip install -r requirements/create_summary_req.txt
 
+# Install dependencies for data processing scripts
+pip install datasets jsonlines
+
 # Download NLP assets
 python -c "import nltk; nltk.download('punkt'); nltk.download('stopwords')"
 python -m spacy download en_core_web_sm
@@ -78,15 +86,54 @@ python -m spacy download en_core_web_sm
 export OPENAI_API_KEY="your-key-here"
 ```
 
-### Step 2: Download Datasets
+### Step 2: Generate Datasets
 
-Download preprocessed datasets from [Google Drive/Zenodo link] and place them in `datasets/`:
-- `peersum_test_df_all_reviews_per_product.parquet`
-- `peersum_test_df_golden_summary.parquet`
-- `space_test_df_all_reviews_per_product.parquet`
-- `space_test_df_golden_summary.parquet`
+All datasets must be generated from raw data using processing scripts. Raw data files are included in `dataset_processing_codes/`.
 
-Alternatively, process raw datasets using scripts in `dataset_processing_codes/`.
+**Generate test splits (required for paper reproduction):**
+
+```bash
+# PeerSum test split
+cd dataset_processing_codes/peersum
+python peersum_test_df_processing.py
+# Creates: ../../datasets/peersum_test_df_all_reviews_per_product.parquet
+#          ../../datasets/peersum_test_df_golden_summary.parquet
+
+# SPACE test split
+cd ../space
+python space_test_df_processing.py
+# Creates: ../../datasets/space_test_df_all_reviews_per_product.parquet
+#          ../../datasets/space_test_df_golden_summary.parquet
+
+# Return to root directory
+cd ../..
+
+# Verify datasets were created
+ls -lh datasets/*.parquet
+```
+
+**Generate full datasets (optional, for theme discovery):**
+
+```bash
+# PeerSum full dataset (downloads from HuggingFace)
+cd dataset_processing_codes/peersum
+python peersum_processing.py
+# Creates: ../../datasets/peersum_all_reviews_per_product.parquet (~221 MB)
+
+# SPACE full dataset
+cd ../space
+python space_processing.py
+# Creates: ../../datasets/space_all_reviews_per_product.parquet (~2.3 MB)
+
+# Return to root directory
+cd ../..
+```
+
+**Raw data sources:**
+- PeerSum test: `peermeta_test.jsonl` (included in `dataset_processing_codes/peersum/`)
+- SPACE test: `space_test.jsonl` (included in `dataset_processing_codes/space/`)
+- SPACE full: `space_summ.json`, `space_summ_splits.txt` (included in `dataset_processing_codes/space/`)
+- PeerSum full: Auto-downloads from [HuggingFace](https://huggingface.co/datasets/oaimli/PeerSum)
 
 ### Step 3: Run Opinion Extraction Pipeline
 
